@@ -142,8 +142,16 @@ def _synth(notes, bpm, sr=22050):
     s16   = (audio * 32767).astype(np.int16)
     return np.ascontiguousarray(np.column_stack([s16, s16]))
 
+def _silent_sound():
+    if not _HAS_NUMPY:
+        return pygame.mixer.Sound(buffer=bytes(1024))
+    import numpy as _np
+    return pygame.sndarray.make_sound(_np.zeros((512, 2), dtype=_np.int16))
+
 def _build_menu_music():
     """1-minute cheerful jungle theme (C major pentatonic, 120 BPM)."""
+    if not _HAS_NUMPY:
+        return _silent_sound()
     C3,G3,A3      = 131, 196, 220
     C5,D5,E5,G5,A5,C6 = 523, 587, 659, 784, 880, 1047
 
@@ -159,6 +167,8 @@ def _build_menu_music():
 
 def _build_level_music():
     """3 distinct tracks, one per level. Returns list of pygame.Sound."""
+    if not _HAS_NUMPY:
+        return [_silent_sound(), _silent_sound(), _silent_sound()]
     # ── Level 1: Savannah — warm, bouncy (100 BPM, F major pentatonic) ────────
     F3,C4,F4 = 175, 261, 349
     F5,G5,A5,C6,D6 = 698, 784, 880, 1047, 1175
@@ -188,27 +198,32 @@ def _build_level_music():
     return [snd1, snd2, snd3]
 
 def _build_sounds():
-    return dict(
-        jump      = _make_tone(440,  80,  shape="square"),
-        land      = _make_tone(120,  50,  shape="square"),
-        coin      = _make_arp([1047, 1319, 1760], 55, vol=0.26),      # C6→E6→A6 rising ding
-        eat       = _make_arp([784, 523], 70, vol=0.32, shape="square"),  # G5→C5 chomp
-        die       = _make_tone(150,  420, shape="saw"),
-        click     = _make_tone(660,  40,  shape="square"),
-        roar      = _make_tone( 80,  280, shape="saw"),
-        trumpet   = _make_tone(440,  200, shape="saw"),
-        bleat     = _make_tone(320,  160, shape="saw"),
-        neigh     = _make_tone(300,  200, shape="saw"),
-        squawk    = _make_tone(900,  100, shape="square"),
-        growl     = _make_tone( 60,  250, shape="saw"),
-        crow      = _make_tone(600,  150, shape="square"),
-        chirp     = _make_tone(1200,  80, shape="sine"),
-        squeak    = _make_tone(800,   80, shape="sine"),
-        screech   = _make_tone(700,  200, shape="saw"),
-        wail      = _make_tone(500,  200, shape="sine"),
-        grunt     = _make_tone(100,  200, shape="square"),
-        snuffle   = _make_tone(400,  100, shape="sine"),
-    )
+    if not _HAS_NUMPY:
+        return {}
+    try:
+        return dict(
+            jump      = _make_tone(440,  80,  shape="square"),
+            land      = _make_tone(120,  50,  shape="square"),
+            coin      = _make_arp([1047, 1319, 1760], 55, vol=0.26),
+            eat       = _make_arp([784, 523], 70, vol=0.32, shape="square"),
+            die       = _make_tone(150,  420, shape="saw"),
+            click     = _make_tone(660,  40,  shape="square"),
+            roar      = _make_tone( 80,  280, shape="saw"),
+            trumpet   = _make_tone(440,  200, shape="saw"),
+            bleat     = _make_tone(320,  160, shape="saw"),
+            neigh     = _make_tone(300,  200, shape="saw"),
+            squawk    = _make_tone(900,  100, shape="square"),
+            growl     = _make_tone( 60,  250, shape="saw"),
+            crow      = _make_tone(600,  150, shape="square"),
+            chirp     = _make_tone(1200,  80, shape="sine"),
+            squeak    = _make_tone(800,   80, shape="sine"),
+            screech   = _make_tone(700,  200, shape="saw"),
+            wail      = _make_tone(500,  200, shape="sine"),
+            grunt     = _make_tone(100,  200, shape="square"),
+            snuffle   = _make_tone(400,  100, shape="sine"),
+        )
+    except Exception:
+        return {}
 
 # ─── Pixel-art drawing helpers ────────────────────────────────────────────────
 def _s(scale): return max(1, int(4 * scale))
