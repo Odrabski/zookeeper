@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.pyo
+build/
+venv/
+.DS_Store
+*.xcf
+~/.jungle_game/
