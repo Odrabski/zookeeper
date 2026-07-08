@@ -567,9 +567,13 @@ def draw_player(surf, cx, cy, state, invinc, feed_timer=0, jump_launch=0, land_t
     else:
         return
     w, h = frame.get_width(), frame.get_height()
-    # Feed art sits slightly higher than the run frames — nudge it down to match
+    # Feed art sits slightly higher than the run frames — nudge it down to match.
+    # The 2nd feed frame's art is ~3px left of the 1st (measured by content
+    # centroid) — nudge right so the player doesn't twitch mid-feed.
     dy = 5 if state == "feed" else 0
-    surf.blit(frame, (cx - w // 2, cy - h + dy))
+    dx = 3 if (state == "feed" and len(_PLAYER_FEED_FRAMES) > 1
+               and frame is _PLAYER_FEED_FRAMES[1]) else 0
+    surf.blit(frame, (cx - w // 2 + dx, cy - h + dy))
 
 _PENGUIN_FRAMES_CACHE: dict = {}   # target_h → list[Surface]  (rebuilt on scale change)
 _PENGUIN_SHEET_PATH = "animals/penguins/penguins_sheet.png"
@@ -3096,8 +3100,9 @@ class Game:
     _CIRC_X   = 369       # emoji circle centre, relative to sign (measured from art)
     _CIRC_Y   = 73
     _CIRC_R   = 66
-    _BTN_RECT  = (100, 268, 280, 40)   # "Save to Highscore"
-    _SKIP_Y    = 326
+    _ENTRY_SIGN_Y = 560                            # nickname plank near the bottom
+    _SAVE_RECT    = (52, 722, 180, 48)             # "Save" below the plank
+    _CANCEL_RECT  = (248, 722, 180, 48)            # "Cancel" below the plank
     _RES_PLAY_RECT = (52, SCREEN_H - 70, 180, 48)    # "Play Again" (after saving)
     _RES_MENU_RECT = (248, SCREEN_H - 70, 180, 48)   # "Main Menu"  (after saving)
 
@@ -3158,17 +3163,18 @@ class Game:
             return
         # Emoji circle click → cycle
         ecx = self._SIGN_X + self._CIRC_X
-        ecy = self._SIGN_Y + self._CIRC_Y
+        ecy = self._ENTRY_SIGN_Y + self._CIRC_Y
         if math.hypot(x - ecx, y - ecy) < self._CIRC_R + 10:
             self._result_emoji = (self._result_emoji + 1) % 10
             return
-        # Submit button
-        bx, by, bw, bh = self._BTN_RECT
+        # Save button
+        bx, by, bw, bh = self._SAVE_RECT
         if bx <= x <= bx + bw and by <= y <= by + bh and self._result_name.strip():
             self._submit_result()
             return
-        # Skip → main menu (no save)
-        if 100 <= x <= 380 and self._SKIP_Y - 12 <= y <= self._SKIP_Y + 22:
+        # Cancel → main menu (no save)
+        cx_, cy_, cw_, ch_ = self._CANCEL_RECT
+        if cx_ <= x <= cx_ + cw_ and cy_ <= y <= cy_ + ch_:
             self._to_menu()
 
     def _draw_board(self, surf, entries, x, y, w, highlight_idx=None, rows=10):
@@ -3212,16 +3218,24 @@ class Game:
         sign_y = self._SIGN_Y
 
         if not self._result_submitted:
-            # Name-entry sign
+            # Top: "Great run!" with the score, then the highscore list
+            _pixel_text(surf, "Great run!", SCREEN_W//2, 92, 16, (255, 240, 160), center=True)
+            _pixel_text(surf, f"{diff['name']} ALL-TIME", SCREEN_W//2, 124, 14,
+                        (255, 200, 80), center=True)
+            self._draw_board(surf, _board_alltime(self._result_diff), 60, 150,
+                             SCREEN_W - 120, rows=10)
+
+            # Bottom: the nickname plank, with Save / Cancel below it
+            sign_y = self._ENTRY_SIGN_Y
             if _NICKNAME_SIGN_IMG:
                 scaled = pygame.transform.smoothscale(_NICKNAME_SIGN_IMG, (self._SIGN_W, self._SIGN_H))
                 surf.blit(scaled, (self._SIGN_X, sign_y))
             else:
                 pygame.draw.rect(surf, (100,70,30), (self._SIGN_X, sign_y, self._SIGN_W, self._SIGN_H), border_radius=10)
             if _EMOJI_CELLS and 0 <= self._result_emoji < len(_EMOJI_CELLS):
-                ecx = self._SIGN_X + self._CIRC_X - 20
+                ecx = self._SIGN_X + self._CIRC_X - 13
                 ecy = sign_y + self._CIRC_Y
-                ew = int((self._CIRC_R * 2 - 24) * 0.85)   # fit inside the wooden ring
+                ew = int((self._CIRC_R * 2 - 24) * 0.85 * 0.95)   # fit inside the wooden ring
                 emoji_sc = pygame.transform.smoothscale(_EMOJI_CELLS[self._result_emoji], (ew, ew))
                 surf.blit(emoji_sc, (ecx - ew // 2, ecy - ew // 2))
             _pixel_text(surf, "tap to change", self._SIGN_X + self._CIRC_X,
@@ -3230,21 +3244,19 @@ class Game:
             field_y = sign_y + self._FIELD_CY - 10
             cursor = "|" if (self.tick // 30) % 2 == 0 else ""
             _name_text(surf, self._result_name + cursor, field_x, field_y, 20, (55, 35, 10))
-            prompt_y = sign_y + self._SIGN_H + 14
-            _pixel_text(surf, "Great run! Enter your name:", SCREEN_W//2, prompt_y, 13, (255, 240, 160), center=True)
-            bx, by, bw, bh = self._BTN_RECT
+
             can = bool(self._result_name.strip())
+            bx, by, bw, bh = self._SAVE_RECT
             bcol = (40, 120, 40) if can else (50, 50, 60)
             bcol2 = (120, 200, 120) if can else (80, 80, 90)
-            pygame.draw.rect(surf, bcol, (bx, by, bw, bh), border_radius=8)
-            pygame.draw.rect(surf, bcol2, (bx, by, bw, bh), 2, border_radius=8)
-            _pixel_text(surf, "Save to Highscore", SCREEN_W//2, by + 13, 15,
+            pygame.draw.rect(surf, bcol, (bx, by, bw, bh), border_radius=10)
+            pygame.draw.rect(surf, bcol2, (bx, by, bw, bh), 2, border_radius=10)
+            _pixel_text(surf, "Save", bx + bw//2, by + 15, 16,
                         (200, 255, 200) if can else (100, 100, 110), center=True)
-            _pixel_text(surf, "Skip >> Main Menu", SCREEN_W//2, self._SKIP_Y, 13, (160, 160, 200), center=True)
-            _pixel_text(surf, f"{diff['name']} ALL-TIME", SCREEN_W//2, self._SKIP_Y + 34, 14,
-                        (255, 200, 80), center=True)
-            self._draw_board(surf, _board_alltime(self._result_diff), 60, self._SKIP_Y + 56,
-                             SCREEN_W - 120, rows=6)
+            cx_, cy_, cw_, ch_ = self._CANCEL_RECT
+            pygame.draw.rect(surf, (70, 55, 55), (cx_, cy_, cw_, ch_), border_radius=10)
+            pygame.draw.rect(surf, (190, 150, 150), (cx_, cy_, cw_, ch_), 2, border_radius=10)
+            _pixel_text(surf, "Cancel", cx_ + cw_//2, cy_ + 15, 16, (235, 205, 205), center=True)
         else:
             _pixel_text(surf, "SAVED!", SCREEN_W//2, sign_y + 4, 22, (120, 255, 120), center=True)
             # TODAY | ALL-TIME toggle for the board below
