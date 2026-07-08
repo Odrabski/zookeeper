@@ -10,7 +10,7 @@ Controls:
 """
 
 import sys, math, random, asyncio
-import os, json, datetime
+import os, re, json, datetime
 import pygame
 
 try:
@@ -1747,7 +1747,7 @@ GROUND_Y = 670
 LEVELS = [
     # ── Level 1: Savannah ──────────────────────────────────────────────────
     {
-        "name": "Savannah", "theme": "savannah",
+        "name": "סוואנה", "theme": "savannah",
         "world_w": 18000, "ground_y": 700, "spawn_x": 60,
         "platforms": [
             # Feeder platforms — varied heights (y) and widths (w×2 after _p).
@@ -1809,7 +1809,7 @@ LEVELS = [
     },
     # ── Level 2: Jungle ────────────────────────────────────────────────────
     {
-        "name": "Jungle", "theme": "jungle",
+        "name": "ג'ונגל", "theme": "jungle",
         "world_w": 4200, "ground_y": GROUND_Y, "spawn_x": 60,
         "platforms": [
             _p(300,  620, 110, 18, "log"),
@@ -1854,7 +1854,7 @@ LEVELS = [
     },
     # ── Level 3: Safari Grand Tour ─────────────────────────────────────────
     {
-        "name": "Safari Grand Tour", "theme": "safari",
+        "name": "ספארי", "theme": "safari",
         "world_w": 5800, "ground_y": GROUND_Y, "spawn_x": 60,
         "platforms": [
             _p(280,  620, 100, 18, "ice"),
@@ -1905,7 +1905,7 @@ LEVELS = [
     },
     # ── Level 4: Desert Dunes ──────────────────────────────────────────────
     {
-        "name": "Desert Dunes", "theme": "desert",
+        "name": "דיונות המדבר", "theme": "desert",
         "world_w": 6200, "ground_y": GROUND_Y, "spawn_x": 60,
         "platforms": [
             _p(300,  620, 100, 18, "rock"),
@@ -1952,46 +1952,61 @@ LEVELS = [
 # reuses one themed world (LEVELS index) for its art/layout, scaled by run speed
 # and hazard density. Harder = faster + more/wider hazards.
 DIFFICULTIES = [
-    {"key": "easy",       "name": "EASY",       "level_idx": 0, "subtitle": "The Savannah",
+    {"key": "easy",       "name": "קל",          "level_idx": 0, "subtitle": "הסוואנה",
      "speed": 3.4, "hz_density": 0.20, "hz_wide": 0,  "color": ( 90, 200, 90)},
-    {"key": "medium",     "name": "MEDIUM",     "level_idx": 1, "subtitle": "The Jungle",
+    {"key": "medium",     "name": "בינוני",      "level_idx": 1, "subtitle": "הג'ונגל",
      "speed": 4.6, "hz_density": 0.42, "hz_wide": 0,  "color": (240, 200, 60)},
-    {"key": "hard",       "name": "HARD",       "level_idx": 2, "subtitle": "The Safari",
+    {"key": "hard",       "name": "קשה",         "level_idx": 2, "subtitle": "הספארי",
      "speed": 6.0, "hz_density": 0.64, "hz_wide": 24, "color": (240, 130, 50)},
-    {"key": "impossible", "name": "IMPOSSIBLE", "level_idx": 3, "subtitle": "The Desert",
+    {"key": "impossible", "name": "בלתי אפשרי",  "level_idx": 3, "subtitle": "המדבר",
      "speed": 7.4, "hz_density": 0.88, "hz_wide": 50, "color": (198, 92, 255)},
 ]
 DIFF_BY_KEY = {d["key"]: d for d in DIFFICULTIES}
 
 # ─── HUD font wrapper ──────────────────────────────────────────────────────────
-def _pixel_text(surf, text, x, y, size, color, font_cache={}, right=False, center=False):
-    key = ("mono", size)
-    if key not in font_cache:
-        font_cache[key] = pygame.font.SysFont("monospace", size, bold=True)
-    f = font_cache[key]
-    img = f.render(text, True, color)
+_LTR_RUN = re.compile(r'([0-9A-Za-z+.,:%]+)')
+
+def _rtl(text):
+    """Prepare a Hebrew string for a left-to-right renderer (pygame has no
+    BiDi): reverse the string, but keep numbers/Latin runs reading LTR so
+    'ניקוד: 12,345' doesn't come out as 543,21."""
+    parts = _LTR_RUN.split(text)
+    return ''.join(p if _LTR_RUN.fullmatch(p) else p[::-1] for p in reversed(parts))
+
+_HEB_FONT_PATH = "fonts/MiriamMonoCLM-Bold.ttf"   # bundled — works on web too
+
+def _is_heb(text):
+    return any('֐' <= ch <= 'ת' for ch in text)
+
+def _get_font(heb, size, cache={}):
+    key = ("heb" if heb else "mono", size)
+    if key not in cache:
+        if heb:
+            try:
+                cache[key] = pygame.font.Font(_HEB_FONT_PATH, size)
+            except Exception:
+                cache[key] = pygame.font.SysFont(
+                    "arialhebrew,arial,dejavusans", size, bold=True)
+        else:
+            cache[key] = pygame.font.SysFont("monospace", size, bold=True)
+    return cache[key]
+
+def _text_width(text, size):
+    return _get_font(_is_heb(text), size).size(text)[0]
+
+def _pixel_text(surf, text, x, y, size, color, font_cache=None, right=False, center=False):
+    """Central text renderer. Hebrew text is detected automatically and drawn
+    with a Hebrew-capable font in proper RTL order."""
+    heb = _is_heb(text)
+    img = _get_font(heb, size).render(_rtl(text) if heb else text, True, color)
     if right:
         x -= img.get_width()
     elif center:
         x -= img.get_width() // 2
     surf.blit(img, (x, y))
 
-def _name_text(surf, text, x, y, size, color, right=False, center=False, font_cache={}):
-    """Player-name text: falls back to a Hebrew-capable font and reverses RTL
-    strings so kids' Hebrew names render readably (pygame has no BiDi)."""
-    if any('֐' <= ch <= 'ת' for ch in text):
-        key = ("heb", size)
-        if key not in font_cache:
-            font_cache[key] = pygame.font.SysFont(
-                "arialhebrew,arial,dejavusans", size, bold=True)
-        img = font_cache[key].render(text[::-1], True, color)
-        if right:
-            x -= img.get_width()
-        elif center:
-            x -= img.get_width() // 2
-        surf.blit(img, (x, y))
-    else:
-        _pixel_text(surf, text, x, y, size, color, right=right, center=center)
+# Player names go through the same renderer (kept as an alias for old call sites)
+_name_text = _pixel_text
 
 # ─── Leaderboard (per-difficulty, all-time + today, local file) ───────────────
 # Each difficulty keeps an all-time top-10 and a "today" top-10 that resets at
@@ -2070,8 +2085,31 @@ class Game:
         "menu","diffselect","play","settings","intro","results","highscores"
 
     def __init__(self):
-        self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
-        pygame.display.set_caption("Zoo Keeper's Rescue & Feast")
+        # Fullscreen with black letterbox: the game renders at its native
+        # 480×854 portrait resolution on an offscreen surface, which is then
+        # scaled to fit the display and centred. (Web keeps a plain canvas.)
+        if _IS_WEB:
+            self.display = pygame.display.set_mode((SCREEN_W, SCREEN_H))
+            self.screen = self.display
+            self._scale = 1.0
+            self._off = (0, 0)
+            self._target_size = (SCREEN_W, SCREEN_H)
+        else:
+            # Ask for the desktop's native resolution explicitly — (0,0) can
+            # pick a non-native mode that the OS then stretches.
+            try:
+                dw, dh = pygame.display.get_desktop_sizes()[0]
+            except Exception:
+                _inf = pygame.display.Info()
+                dw, dh = _inf.current_w, _inf.current_h
+            self.display = pygame.display.set_mode((dw, dh), pygame.FULLSCREEN)
+            dw, dh = self.display.get_size()   # trust what we actually got
+            self._scale = min(dw / SCREEN_W, dh / SCREEN_H)
+            self._target_size = (int(SCREEN_W * self._scale), int(SCREEN_H * self._scale))
+            self._off = ((dw - self._target_size[0]) // 2,
+                         (dh - self._target_size[1]) // 2)
+            self.screen = pygame.Surface((SCREEN_W, SCREEN_H))
+        pygame.display.set_caption("שומר גן החיות")
         self.clock = pygame.time.Clock()
         self.sounds = _build_sounds()
         self.menu_music   = _build_menu_music()
@@ -2111,6 +2149,7 @@ class Game:
         self.difficulty = DIFFICULTIES[0]
 
         # Always start at MENU
+        self._menu_enter_tick = 0
         self.state = self.MENU
         self._prev_state = self.MENU
 
@@ -2410,6 +2449,7 @@ class Game:
 
     def _to_menu(self):
         self._stop_level_music()
+        self._menu_enter_tick = self.tick   # restarts the button fly-in delay
         self.state = self.MENU
 
     def _handle_tap(self):
@@ -2455,10 +2495,10 @@ class Game:
                     self.max_streak = self.consecutive_feeds
                 if self.consecutive_feeds == 10:
                     self.score += 2000
-                    self.bonus_messages.append(["10 IN A ROW!  +2000", 180, (255, 220, 50)])
+                    self.bonus_messages.append(["10 ברצף! +2000", 180, (255, 220, 50)])
                 elif self.consecutive_feeds == 3:
                     self.score += 500
-                    self.bonus_messages.append(["3 IN A ROW!  +500", 150, (100, 255, 120)])
+                    self.bonus_messages.append(["3 ברצף! +500", 150, (100, 255, 120)])
                 p.finish_feed()
 
         # Bowl touch: player collides with a pending feeder's bowl → start feeding
@@ -2607,8 +2647,8 @@ class Game:
                 if p.rect().colliderect(_rr):
                     _rc[2] = True
                     p.speed_boost_timer = 10 * 60
-                    self.popups.append([_rc[0], _rc[1] - 36, "x2 SPEED!", 60, (255, 180, 60)])
-                    self.bonus_messages.append(["ROCKET MODE! RUN x2 FAST", 200, (255, 190, 70)])
+                    self.popups.append([_rc[0], _rc[1] - 36, "מהירות x2!", 60, (255, 180, 60)])
+                    self.bonus_messages.append(["מצב טיל! רצים מהר x2", 200, (255, 190, 70)])
                     self._play_sfx("coin")
 
         # Burger coins: spawn 2 coins (Fast Food Mode)
@@ -2621,8 +2661,8 @@ class Game:
                 if p.rect().colliderect(pygame.Rect(int(_bc[0]) - 30, int(_bc[1]) - 30, 60, 60)):
                     _bc[2] = True
                     self.fast_food_timer = 25 * 60
-                    self.popups.append([_bc[0], _bc[1] - 36, "FAST FOOD!", 60, (255, 120, 210)])
-                    self.bonus_messages.append(["FAST FOOD! FEED x4 FAST", 200, (255, 140, 220)])
+                    self.popups.append([_bc[0], _bc[1] - 36, "מזון מהיר!", 60, (255, 120, 210)])
+                    self.bonus_messages.append(["מזון מהיר! מאכילים מהר x4", 200, (255, 140, 220)])
                     self._play_sfx("coin")
 
         # Time coin: spawn once, adds 25s
@@ -2635,7 +2675,7 @@ class Game:
                     _tc[2] = True
                     self.level_timer += 25 * 60
                     self.popups.append([_tc[0], _tc[1] - 36, "+25s", 60, (140, 255, 160)])
-                    self.bonus_messages.append(["TIME BONUS! +25 SECONDS", 200, (150, 255, 170)])
+                    self.bonus_messages.append(["בונוס זמן! +25 שניות", 200, (150, 255, 170)])
                     self._play_sfx("coin")
 
         # Extend level ahead of player so feeders never run out
@@ -2818,7 +2858,7 @@ class Game:
         _pixel_text(surf, f"v{VERSION}", SCREEN_W - 4, 175, 10, (80,80,110), right=True)
 
         # Score
-        _pixel_text(surf,f"Score",SCREEN_W-8,6,14,C['white'],right=True)
+        _pixel_text(surf,"ניקוד",SCREEN_W-8,6,14,C['white'],right=True)
         _pixel_text(surf,f"{self.score:05d}",SCREEN_W-8,22,18,C['score_txt'],right=True)
 
         # Level name centred
@@ -2852,16 +2892,17 @@ class Game:
         # Countdown timer — plain seconds
         _secs = self.level_timer // 60
         _tcol = (255, 80, 80) if _secs <= 10 else (255, 220, 60) if _secs <= 30 else C['white']
-        _pixel_text(surf, f"{_secs}", SCREEN_W//2, 22, 20, _tcol, center=True)
+        _pixel_text(surf, f"{_secs}", SCREEN_W//2, 27, 26, _tcol, center=True)
 
         # Fed count + streak
         streak = self.consecutive_feeds
         streak_col = (255, 220, 50) if streak >= 3 else C['white']
-        _pixel_text(surf, f"Fed: {self.fed_here}   Streak: {streak}", 10, 52, 13, streak_col)
+        _pixel_text(surf, f"האכלת: {self.fed_here}   רצף: {streak}", SCREEN_W // 2, 52, 13,
+                    streak_col, center=True)
 
         # Hazard warning — flashes while the player is stuck in water/quicksand
         if getattr(self, '_wade_type', None) and self.state == self.PLAYING:
-            txt = "QUICK SAND!!!" if self._wade_type == "quicksand" else "RIVER!!!"
+            txt = "חול טובעני!!!" if self._wade_type == "quicksand" else "נהר!!!"
             col = (255, 60, 40) if (self.tick // 8) % 2 == 0 else (255, 210, 40)
             size = 24 + int(3 * math.sin(self.tick * 0.3))
             _pixel_text(surf, txt, SCREEN_W // 2, 208, size, col, center=True)
@@ -2945,11 +2986,11 @@ class Game:
             pygame.draw.circle(surf, (140+pulse, 90, 20), (cx2, cy2), r+3)   # outer glow
             pygame.draw.circle(surf, (160+pulse, 110, 30), (cx2, cy2), r)
             pygame.draw.circle(surf, (255, 220, 80), (cx2, cy2), r, 3)
-            _pixel_text(surf, "FEED!", cx2, cy2-8, 16, (255,240,180), center=True)
+            _pixel_text(surf, "האכל!", cx2, cy2-8, 15, (255,240,180), center=True)
         else:
             pygame.draw.circle(surf, (80, 60, 30),  (cx2, cy2), r)
             pygame.draw.circle(surf, (160, 130, 70), (cx2, cy2), r, 3)
-            _pixel_text(surf, "TAP", cx2, cy2-8, 16, C['white'], center=True)
+            _pixel_text(surf, "קפוץ", cx2, cy2-8, 15, C['white'], center=True)
 
     # ── Level-loading covers ────────────────────────────────────────────────
     # GTA-style pixel-art cover per difficulty, shown during the INTRO countdown
@@ -3016,27 +3057,28 @@ class Game:
             surf.blit(img, (0, 0))
             progress = 1.0 - max(0, self._intro_timer) / 180.0
             c = self.difficulty["color"]
-            # difficulty title + world name above the bar, inside the quiet band
-            # (with shadows so they stay readable on same-hue skies)
-            _pixel_text(surf, self.difficulty["name"], SCREEN_W // 2 + 2, band_cy - 62, 30,
+            # small difficulty (plain white) above the BIG world name (colored,
+            # bold) — with shadows for readability on same-hue skies
+            _pixel_text(surf, self.difficulty["name"], SCREEN_W // 2 + 1, band_cy - 73, 17,
                         (25, 20, 15), center=True)
-            _pixel_text(surf, self.difficulty["name"], SCREEN_W // 2, band_cy - 64, 30,
-                        c, center=True)
-            sub = self.difficulty.get("subtitle", self.ld["name"])
-            _pixel_text(surf, sub, SCREEN_W // 2 + 1, band_cy - 27, 17,
-                        (25, 20, 15), center=True)
-            _pixel_text(surf, sub, SCREEN_W // 2, band_cy - 28, 17,
+            _pixel_text(surf, self.difficulty["name"], SCREEN_W // 2, band_cy - 74, 17,
                         (250, 244, 225), center=True)
-            # loading bar
+            sub = self.difficulty.get("subtitle", self.ld["name"])
+            _pixel_text(surf, sub, SCREEN_W // 2 + 2, band_cy - 46, 30,
+                        (25, 20, 15), center=True)
+            # double-strike for extra weight
+            _pixel_text(surf, sub, SCREEN_W // 2, band_cy - 48, 30, c, center=True)
+            _pixel_text(surf, sub, SCREEN_W // 2 + 1, band_cy - 48, 30, c, center=True)
+            # loading bar (nudged down so the world name has breathing room)
             bw, bh = 300, 18
-            bx, by = (SCREEN_W - bw) // 2, band_cy - bh // 2
+            bx, by = (SCREEN_W - bw) // 2, band_cy + 24 - bh // 2
             pygame.draw.rect(surf, (20, 16, 26), (bx - 3, by - 3, bw + 6, bh + 6), border_radius=10)
             pygame.draw.rect(surf, (70, 62, 80), (bx, by, bw, bh), border_radius=8)
             fill = int(bw * progress)
             if fill > 6:
                 pygame.draw.rect(surf, c, (bx, by, fill, bh), border_radius=8)
                 pygame.draw.rect(surf, (255, 255, 255), (bx + fill - 5, by + 2, 3, bh - 4))
-            _pixel_text(surf, "LOADING...", SCREEN_W // 2, band_cy + 18, 13,
+            _pixel_text(surf, "טוען...", SCREEN_W // 2, band_cy + 42, 13,
                         (245, 240, 225), center=True)
             return
         # Fallback: procedural intro (no cover file present)
@@ -3078,7 +3120,7 @@ class Game:
                     (200,220,255), center=True)
         # Pulsing GET READY
         pulse = int(200 + 55 * math.sin(self.tick * 0.12))
-        _pixel_text(surf, "GET READY!", SCREEN_W//2, SCREEN_H//2 - 88, 22,
+        _pixel_text(surf, "היכונו!", SCREEN_W//2, SCREEN_H//2 - 88, 22,
                     (pulse, 240, pulse), center=True)
         # Countdown dots
         secs_left = max(0, self._intro_timer // 60) + 1
@@ -3111,6 +3153,7 @@ class Game:
         self._result_submitted = False
         self._result_rank = None
         self._res_scope = "alltime"   # board shown after saving (toggleable)
+        self._result_emoji = random.randint(0, 9)   # fresh random avatar each game
         self.state = self.RESULTS
 
     def _submit_result(self):
@@ -3180,7 +3223,7 @@ class Game:
     def _draw_board(self, surf, entries, x, y, w, highlight_idx=None, rows=10):
         """Render a highscore list (a list of entry dicts). Highlights one row."""
         if not entries:
-            _pixel_text(surf, "No scores yet - be the first!", x + w // 2, y + 16, 14,
+            _pixel_text(surf, "אין שיאים עדיין - היו הראשונים!", x + w // 2, y + 16, 14,
                         (175, 175, 190), center=True)
             return
         for i, e in enumerate(entries[:rows]):
@@ -3189,38 +3232,40 @@ class Game:
                 pygame.draw.rect(surf, (46, 84, 40), (x, ry - 3, w, 28), border_radius=6)
                 pygame.draw.rect(surf, (120, 220, 120), (x, ry - 3, w, 28), 2, border_radius=6)
             col = (255, 240, 170) if i == highlight_idx else (222, 222, 210)
-            _pixel_text(surf, f"{i+1}.", x + 8, ry, 15, (255, 200, 80))
+            # RTL row: rank at the right, then avatar and name; score at the left
+            _pixel_text(surf, f".{i+1}", x + w - 8, ry, 15, (255, 200, 80), right=True)
             eidx = e.get("emoji", 0)
             if _EMOJI_CELLS and 0 <= eidx < len(_EMOJI_CELLS):
                 es = pygame.transform.smoothscale(_EMOJI_CELLS[eidx], (22, 22))
-                surf.blit(es, (x + 42, ry - 2))
-            _name_text(surf, str(e["name"])[:12], x + 72, ry, 15, col)
-            _pixel_text(surf, f"{e['score']:,}", x + w - 8, ry, 15, col, right=True)
+                surf.blit(es, (x + w - 64, ry - 2))
+            _name_text(surf, str(e["name"])[:12], x + w - 74, ry, 15, col, right=True)
+            _pixel_text(surf, f"{e['score']:,}", x + 8, ry, 15, col)
 
     def _render_results(self):
         _load_nick_assets()
         surf = self.screen
         diff = DIFF_BY_KEY.get(self._result_diff, DIFFICULTIES[0])
 
-        if getattr(self, '_menu_bg', None):
-            surf.blit(self._menu_bg, (0, 0))
+        bg = self._get_menu_bg()
+        if bg:
+            surf.blit(bg, (0, 0))
         else:
             _draw_bg_savannah(surf, 0, self.tick)
         dim = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
         dim.fill((0, 0, 0, 165))
         surf.blit(dim, (0, 0))
 
-        _pixel_text(surf, "TIME'S UP!", SCREEN_W//2, 16, 26, (255, 220, 50), center=True)
+        _pixel_text(surf, "נגמר הזמן!", SCREEN_W//2, 16, 26, (255, 220, 50), center=True)
         _pixel_text(surf, diff["name"], SCREEN_W//2, 47, 16, diff["color"], center=True)
-        _pixel_text(surf, f"Score: {self._result_score:,}", SCREEN_W//2, 67, 20,
+        _pixel_text(surf, f"ניקוד: {self._result_score:,}", SCREEN_W//2, 67, 20,
                     (255, 240, 160), center=True)
 
         sign_y = self._SIGN_Y
 
         if not self._result_submitted:
             # Top: "Great run!" with the score, then the highscore list
-            _pixel_text(surf, "Great run!", SCREEN_W//2, 92, 16, (255, 240, 160), center=True)
-            _pixel_text(surf, f"{diff['name']} ALL-TIME", SCREEN_W//2, 124, 14,
+            _pixel_text(surf, "ריצה מעולה!", SCREEN_W//2, 92, 16, (255, 240, 160), center=True)
+            _pixel_text(surf, f"{diff['name']} - כל הזמנים", SCREEN_W//2, 124, 14,
                         (255, 200, 80), center=True)
             self._draw_board(surf, _board_alltime(self._result_diff), 60, 150,
                              SCREEN_W - 120, rows=10)
@@ -3238,12 +3283,13 @@ class Game:
                 ew = int((self._CIRC_R * 2 - 24) * 0.85 * 0.95)   # fit inside the wooden ring
                 emoji_sc = pygame.transform.smoothscale(_EMOJI_CELLS[self._result_emoji], (ew, ew))
                 surf.blit(emoji_sc, (ecx - ew // 2, ecy - ew // 2))
-            _pixel_text(surf, "tap to change", self._SIGN_X + self._CIRC_X,
-                        sign_y + self._CIRC_Y + self._CIRC_R + 8, 10, (190, 190, 210), center=True)
-            field_x = self._SIGN_X + self._FIELD_X1
-            field_y = sign_y + self._FIELD_CY - 10
+            # (clicking the emoji still cycles it — no hint text needed)
+            # Typed name — centred in the beige field, nice and big
+            field_cx = self._SIGN_X + 146   # centre of the beige field
+            field_y = sign_y + self._FIELD_CY - 14
             cursor = "|" if (self.tick // 30) % 2 == 0 else ""
-            _name_text(surf, self._result_name + cursor, field_x, field_y, 20, (55, 35, 10))
+            _name_text(surf, self._result_name + cursor, field_cx, field_y, 26,
+                       (55, 35, 10), center=True)
 
             can = bool(self._result_name.strip())
             bx, by, bw, bh = self._SAVE_RECT
@@ -3251,18 +3297,18 @@ class Game:
             bcol2 = (120, 200, 120) if can else (80, 80, 90)
             pygame.draw.rect(surf, bcol, (bx, by, bw, bh), border_radius=10)
             pygame.draw.rect(surf, bcol2, (bx, by, bw, bh), 2, border_radius=10)
-            _pixel_text(surf, "Save", bx + bw//2, by + 15, 16,
+            _pixel_text(surf, "שמור", bx + bw//2, by + 15, 16,
                         (200, 255, 200) if can else (100, 100, 110), center=True)
             cx_, cy_, cw_, ch_ = self._CANCEL_RECT
             pygame.draw.rect(surf, (70, 55, 55), (cx_, cy_, cw_, ch_), border_radius=10)
             pygame.draw.rect(surf, (190, 150, 150), (cx_, cy_, cw_, ch_), 2, border_radius=10)
-            _pixel_text(surf, "Cancel", cx_ + cw_//2, cy_ + 15, 16, (235, 205, 205), center=True)
+            _pixel_text(surf, "ביטול", cx_ + cw_//2, cy_ + 15, 16, (235, 205, 205), center=True)
         else:
-            _pixel_text(surf, "SAVED!", SCREEN_W//2, sign_y + 4, 22, (120, 255, 120), center=True)
+            _pixel_text(surf, "נשמר!", SCREEN_W//2, sign_y + 4, 22, (120, 255, 120), center=True)
             # TODAY | ALL-TIME toggle for the board below
             scope = getattr(self, '_res_scope', 'alltime')
             for pill, key, label in zip(self._res_pill_rects(), ("today", "alltime"),
-                                        ("TODAY", "ALL-TIME")):
+                                        ("היום", "כל הזמנים")):
                 on = (scope == key)
                 pygame.draw.rect(surf, (235, 200, 70) if on else (44, 42, 58), pill, border_radius=17)
                 pygame.draw.rect(surf, (255, 235, 130) if on else (110, 110, 130), pill, 2, border_radius=17)
@@ -3271,21 +3317,40 @@ class Game:
             if scope == "today":
                 entries = _board_today(self._result_diff)
                 hi = getattr(self, '_result_today_rank', None)
-                title = f"{diff['name']} - TODAY"
+                title = f"{diff['name']} - היום"
             else:
                 entries = _board_alltime(self._result_diff)
                 hi = self._result_rank
-                title = f"{diff['name']} - ALL-TIME"
+                title = f"{diff['name']} - כל הזמנים"
             _pixel_text(surf, title, SCREEN_W//2, sign_y + 76, 14, (255, 200, 80), center=True)
             self._draw_board(surf, entries, 50, sign_y + 100, SCREEN_W - 100, highlight_idx=hi)
             px, py, pw, ph = self._RES_PLAY_RECT
             pygame.draw.rect(surf, (40, 110, 40), (px, py, pw, ph), border_radius=10)
             pygame.draw.rect(surf, (120, 210, 120), (px, py, pw, ph), 2, border_radius=10)
-            _pixel_text(surf, "Play Again", px + pw//2, py + 15, 15, (210, 255, 210), center=True)
+            _pixel_text(surf, "שחקו שוב", px + pw//2, py + 15, 15, (210, 255, 210), center=True)
             mx, my, mw, mh = self._RES_MENU_RECT
             pygame.draw.rect(surf, (60, 60, 90), (mx, my, mw, mh), border_radius=10)
             pygame.draw.rect(surf, (150, 150, 200), (mx, my, mw, mh), 2, border_radius=10)
-            _pixel_text(surf, "Main Menu", mx + mw//2, my + 15, 15, (210, 210, 245), center=True)
+            _pixel_text(surf, "תפריט ראשי", mx + mw//2, my + 15, 15, (210, 210, 245), center=True)
+
+    def _get_menu_bg(self):
+        """Home-screen background (the safari cover art), scaled to fill and
+        centre-cropped to the screen. Falls back to the old jungle art."""
+        if not hasattr(self, '_menu_bg'):
+            self._menu_bg = None
+            for path in ('animals/ui/home_bg.png', 'animals/ui/menu_bg.jpg'):
+                try:
+                    raw = pygame.image.load(path).convert()
+                    rw, rh = raw.get_size()
+                    f = max(SCREEN_W / rw, SCREEN_H / rh)
+                    img = pygame.transform.smoothscale(raw, (int(rw * f), int(rh * f)))
+                    x0 = (img.get_width() - SCREEN_W) // 2
+                    y0 = (img.get_height() - SCREEN_H) // 2
+                    self._menu_bg = img.subsurface((x0, y0, SCREEN_W, SCREEN_H)).copy()
+                    break
+                except Exception:
+                    continue
+        return self._menu_bg
 
     def _render_menu(self):
         surf = self.screen
@@ -3298,38 +3363,58 @@ class Game:
             self._menu_music_playing = True
 
         # ── Background ────────────────────────────────────────────────────────
-        if not hasattr(self, '_menu_bg'):
-            try:
-                self._menu_bg = pygame.image.load('animals/ui/menu_bg.jpg').convert()
-            except Exception:
-                self._menu_bg = None
-        if self._menu_bg:
-            surf.blit(self._menu_bg, (0, 0))
+        bg = self._get_menu_bg()
+        if bg:
+            surf.blit(bg, (0, 0))
         else:
             _draw_bg_savannah(surf, 0, self.tick)
 
-        # ── Floating title logo ────────────────────────────────────────────────
+        # ── Floating title logo (Hebrew) ───────────────────────────────────────
         if not hasattr(self, '_title_logo'):
             try:
-                self._title_logo = pygame.image.load('animals/ui/title_logo.png').convert_alpha()
+                raw = pygame.image.load('animals/ui/logo-h.png').convert_alpha()
+                raw = _autocrop(raw)   # strip the large transparent margins
+                lw = 391               # old logo footprint (460) reduced 15%
+                lh = max(1, int(raw.get_height() * lw / raw.get_width()))
+                self._title_logo = pygame.transform.smoothscale(raw, (lw, lh))
             except Exception:
-                self._title_logo = None
+                try:
+                    self._title_logo = pygame.image.load('animals/ui/title_logo.png').convert_alpha()
+                except Exception:
+                    self._title_logo = None
         if self._title_logo:
             logo = self._title_logo
             float_y = int(8 * math.sin(self.tick * 0.04))
             x = (SCREEN_W - logo.get_width()) // 2
             surf.blit(logo, (x, 40 + float_y))
 
-        # ── Two main buttons: START and HIGH SCORES ────────────────────────────
+        # ── Two main buttons: fly in from the bottom 2s after entering ────────
         start_r, hs_r = self._menu_button_rects()
-        pygame.draw.rect(surf, (40, 120, 45), start_r, border_radius=14)
-        pygame.draw.rect(surf, (130, 230, 130), start_r, 3, border_radius=14)
-        _pixel_text(surf, "START", SCREEN_W//2, start_r.y + start_r.h // 2 - 14, 30,
-                    (220, 255, 220), center=True)
-        pygame.draw.rect(surf, (34, 34, 60), hs_r, border_radius=14)
-        pygame.draw.rect(surf, (150, 150, 215), hs_r, 3, border_radius=14)
-        _pixel_text(surf, "HIGH SCORES", SCREEN_W//2, hs_r.y + hs_r.h // 2 - 11, 22,
-                    (205, 215, 255), center=True)
+        _t = self.tick - self._menu_enter_tick
+        FLY_DELAY, FLY_DUR, STAGGER = 120, 30, 10
+
+        def _fly_off(delay):
+            p = (_t - delay) / FLY_DUR
+            if p <= 0:
+                return None                       # not launched yet
+            p = min(1.0, p)
+            ease = 1 - (1 - p) ** 3               # ease-out cubic
+            return int((SCREEN_H - start_r.y + 60) * (1 - ease))
+
+        off1 = _fly_off(FLY_DELAY)
+        if off1 is not None:
+            r = start_r.move(0, off1)
+            pygame.draw.rect(surf, (40, 120, 45), r, border_radius=14)
+            pygame.draw.rect(surf, (130, 230, 130), r, 3, border_radius=14)
+            _pixel_text(surf, "התחלה", SCREEN_W//2, r.y + r.h // 2 - 14, 30,
+                        (220, 255, 220), center=True)
+        off2 = _fly_off(FLY_DELAY + STAGGER)
+        if off2 is not None:
+            r = hs_r.move(0, off2)
+            pygame.draw.rect(surf, (34, 34, 60), r, border_radius=14)
+            pygame.draw.rect(surf, (150, 150, 215), r, 3, border_radius=14)
+            _pixel_text(surf, "שיאים", SCREEN_W//2, r.y + r.h // 2 - 11, 22,
+                        (205, 215, 255), center=True)
 
         _pixel_text(surf, f"v{VERSION}", SCREEN_W - 6, SCREEN_H - 8, 11, (100,100,130), right=True)
 
@@ -3342,6 +3427,8 @@ class Game:
                 pygame.Rect(bx, y0 + bh + gap, bw, bh))
 
     def _handle_menu_click(self, pos):
+        if self.tick - self._menu_enter_tick < 120:
+            return   # buttons haven't flown in yet
         start_r, hs_r = self._menu_button_rects()
         if start_r.collidepoint(pos):
             self.state = self.DIFFSELECT
@@ -3367,23 +3454,19 @@ class Game:
                 self._start_game(d["key"])
                 return
         if back.collidepoint(pos):
-            self.state = self.MENU
+            self._to_menu()
 
     def _render_diffselect(self):
         surf = self.screen
-        if not hasattr(self, '_menu_bg'):
-            try:
-                self._menu_bg = pygame.image.load('animals/ui/menu_bg.jpg').convert()
-            except Exception:
-                self._menu_bg = None
-        if self._menu_bg:
-            surf.blit(self._menu_bg, (0, 0))
+        bg = self._get_menu_bg()
+        if bg:
+            surf.blit(bg, (0, 0))
         else:
             _draw_bg_savannah(surf, 0, self.tick)
         dim = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
         dim.fill((0, 0, 0, 170))
         surf.blit(dim, (0, 0))
-        _pixel_text(surf, "CHOOSE DIFFICULTY", SCREEN_W//2, 120, 26, (255, 235, 150), center=True)
+        _pixel_text(surf, "בחרו רמת קושי", SCREEN_W//2, 120, 26, (255, 235, 150), center=True)
         rects, back = self._diff_button_rects()
         for rect, d in rects:
             board = _board_alltime(d["key"])
@@ -3391,17 +3474,18 @@ class Game:
             c = d["color"]
             pygame.draw.rect(surf, (c[0]//4 + 16, c[1]//4 + 14, c[2]//4 + 18), rect, border_radius=14)
             pygame.draw.rect(surf, c, rect, 3, border_radius=14)
-            _pixel_text(surf, d["name"], rect.x + 20, rect.y + 16, 24, c)
-            btxt = f"Best: {top:,}" if top is not None else "Best: --"
-            _pixel_text(surf, btxt, rect.x + 20, rect.y + 46, 14, (220, 220, 210))
+            _pixel_text(surf, d["name"], rect.centerx, rect.y + 12, 24, c, center=True)
+            btxt = f"שיא: {top:,}" if top is not None else "שיא: --"
+            _pixel_text(surf, btxt, rect.centerx, rect.y + 46, 14, (220, 220, 210), center=True)
         pygame.draw.rect(surf, (50, 50, 80), back, border_radius=12)
         pygame.draw.rect(surf, (160, 160, 210), back, 2, border_radius=12)
-        _pixel_text(surf, "Back", back.centerx, back.y + back.h // 2 - 8, 16,
+        _pixel_text(surf, "חזרה", back.centerx, back.y + back.h // 2 - 8, 16,
                     (210, 210, 245), center=True)
 
     def _hs_layout(self):
         tw = SCREEN_W // 4
-        tabs = [(pygame.Rect(i * tw, 64, tw, 42), i) for i in range(4)]
+        # RTL tab order: easy at the right, impossible at the left
+        tabs = [(pygame.Rect((3 - i) * tw, 64, tw, 46), i) for i in range(4)]
         # Today | All-Time scope toggle (two pills)
         pw = 150
         today_pill = pygame.Rect(SCREEN_W // 2 - pw - 6, 118, pw, 38)
@@ -3420,19 +3504,20 @@ class Game:
         if all_pill.collidepoint(pos):
             self._hs_scope = "alltime"; return
         if back.collidepoint(pos):
-            self.state = self.MENU
+            self._to_menu()
 
     def _render_highscores(self):
         _load_nick_assets()
         surf = self.screen
-        if getattr(self, '_menu_bg', None):
-            surf.blit(self._menu_bg, (0, 0))
+        bg = self._get_menu_bg()
+        if bg:
+            surf.blit(bg, (0, 0))
         else:
             _draw_bg_savannah(surf, 0, self.tick)
         dim = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
         dim.fill((0, 0, 0, 178))
         surf.blit(dim, (0, 0))
-        _pixel_text(surf, "HIGH SCORES", SCREEN_W//2, 18, 26, (255, 220, 60), center=True)
+        _pixel_text(surf, "שיאים", SCREEN_W//2, 18, 26, (255, 220, 60), center=True)
         tabs, today_pill, all_pill, back = self._hs_layout()
         for rect, i in tabs:
             d = DIFFICULTIES[i]
@@ -3440,11 +3525,15 @@ class Game:
             pygame.draw.rect(surf, d["color"] if sel else (40, 38, 52), rect)
             if sel:
                 pygame.draw.rect(surf, (255, 255, 255), rect, 2)
-            _pixel_text(surf, d["name"], rect.centerx, rect.y + 14, 11,
+            # 2× bigger label, auto-shrunk only if it overflows its tab
+            _ts = 22
+            while _ts > 12 and _text_width(d["name"], _ts) > rect.w - 8:
+                _ts -= 2
+            _pixel_text(surf, d["name"], rect.centerx, rect.centery - _ts // 2 - 2, _ts,
                         (20, 20, 20) if sel else (205, 205, 215), center=True)
         # scope toggle
         scope = getattr(self, '_hs_scope', 'today')
-        for pill, key, label in ((today_pill, "today", "TODAY"), (all_pill, "alltime", "ALL-TIME")):
+        for pill, key, label in ((today_pill, "today", "היום"), (all_pill, "alltime", "כל הזמנים")):
             on = (scope == key)
             pygame.draw.rect(surf, (235, 200, 70) if on else (44, 42, 58), pill, border_radius=19)
             pygame.draw.rect(surf, (255, 235, 130) if on else (110, 110, 130), pill, 2, border_radius=19)
@@ -3452,12 +3541,12 @@ class Game:
                         (30, 25, 10) if on else (200, 200, 215), center=True)
         cur = DIFFICULTIES[self._hs_tab]
         entries = _board_today(cur["key"]) if scope == "today" else _board_alltime(cur["key"])
-        subtitle = f"{cur['name']} - TODAY" if scope == "today" else f"{cur['name']} - ALL-TIME"
+        subtitle = f"{cur['name']} - היום" if scope == "today" else f"{cur['name']} - כל הזמנים"
         _pixel_text(surf, subtitle, SCREEN_W//2, 172, 15, cur["color"], center=True)
         self._draw_board(surf, entries, 40, 202, SCREEN_W - 80)
         pygame.draw.rect(surf, (50, 50, 80), back, border_radius=10)
         pygame.draw.rect(surf, (160, 160, 210), back, 2, border_radius=10)
-        _pixel_text(surf, "Back", back.centerx, back.y + 14, 16, (210, 210, 245), center=True)
+        _pixel_text(surf, "חזרה", back.centerx, back.y + 14, 16, (210, 210, 245), center=True)
 
     def _render_settings_btn(self, surf):
         """Small gear button — always visible bottom-right."""
@@ -3484,7 +3573,7 @@ class Game:
         px,py = (SCREEN_W-PW)//2, (SCREEN_H-PH)//2
         pygame.draw.rect(surf,(28,22,14),(px,py,PW,PH),border_radius=12)
         pygame.draw.rect(surf,(180,150,60),(px,py,PW,PH),3,border_radius=12)
-        _pixel_text(surf,"SETTINGS",SCREEN_W//2,py+16,22,(255,220,80),center=True)
+        _pixel_text(surf,"הגדרות",SCREEN_W//2,py+16,22,(255,220,80),center=True)
         pygame.draw.line(surf,(100,80,40),(px+16,py+46),(px+PW-16,py+46),2)
 
         def _toggle_btn(label, val, y):
@@ -3493,24 +3582,24 @@ class Game:
             bcol = (40,100,40) if val else (90,40,40)
             pygame.draw.rect(surf,bcol,(bx2,y,bw,bh),border_radius=8)
             pygame.draw.rect(surf,(160,140,60),(bx2,y,bw,bh),2,border_radius=8)
-            state_txt = "ON" if val else "OFF"
+            state_txt = "פועל" if val else "כבוי"
             state_col = (120,240,120) if val else (240,100,100)
             _pixel_text(surf,f"{label}:  {state_txt}",SCREEN_W//2,y+15,16,state_col,center=True)
 
-        _toggle_btn("Music",  not self.music_muted, py+68)
-        _toggle_btn("Effects",not self.sfx_muted,   py+132)
+        _toggle_btn("מוזיקה",  not self.music_muted, py+68)
+        _toggle_btn("אפקטים",not self.sfx_muted,   py+132)
 
         # restart button
         ry = py+200
         pygame.draw.rect(surf,(100,30,30),(px+PW//2-70,ry,140,44),border_radius=8)
         pygame.draw.rect(surf,(220,80,80),(px+PW//2-70,ry,140,44),2,border_radius=8)
-        _pixel_text(surf,"RESTART",SCREEN_W//2,ry+13,16,(255,160,160),center=True)
+        _pixel_text(surf,"התחל מחדש",SCREEN_W//2,ry+13,15,(255,160,160),center=True)
 
         # close button
         cy3=py+PH-60
         pygame.draw.rect(surf,(60,50,30),(px+PW//2-60,cy3,120,40),border_radius=8)
         pygame.draw.rect(surf,(180,150,60),(px+PW//2-60,cy3,120,40),2,border_radius=8)
-        _pixel_text(surf,"CLOSE",SCREEN_W//2,cy3+12,16,(200,200,200),center=True)
+        _pixel_text(surf,"סגור",SCREEN_W//2,cy3+12,16,(200,200,200),center=True)
 
     def _handle_settings_click(self, pos):
         PW,PH = 340,380
@@ -3538,6 +3627,12 @@ class Game:
         _pixel_text(self.screen,subtitle,SCREEN_W//2,320,18,C['white'],center=True)
         _pixel_text(self.screen,f"Score: {self.score:05d}",SCREEN_W//2,352,20,C['score_txt'],center=True)
         _pixel_text(self.screen,hint,SCREEN_W//2,516,15,(180,220,255),center=True)
+
+    def _to_game(self, pos):
+        """Map a display/window position into 480×854 game coordinates
+        (accounts for the fullscreen letterbox scale + offset)."""
+        return (int((pos[0] - self._off[0]) / self._scale),
+                int((pos[1] - self._off[1]) / self._scale))
 
     async def run(self):
         while True:
@@ -3569,7 +3664,7 @@ class Game:
                         if self.state not in (self.SETTINGS, self.MENU, self.DIFFSELECT):
                             self._handle_tap()
                 if ev.type == pygame.MOUSEBUTTONDOWN:
-                    pos = ev.pos
+                    pos = self._to_game(ev.pos)
                     if self.state == self.RESULTS:
                         self._handle_results_click(pos)
                     else:
@@ -3590,7 +3685,8 @@ class Game:
                         else:
                             self._handle_tap()
                 if ev.type == pygame.FINGERDOWN:
-                    _fp = (int(ev.x * SCREEN_W), int(ev.y * SCREEN_H))
+                    _dw, _dh = self.display.get_size()
+                    _fp = self._to_game((ev.x * _dw, ev.y * _dh))
                     if self.state == self.RESULTS:
                         self._handle_results_click(_fp)
                     elif self.state == self.MENU:
@@ -3639,6 +3735,11 @@ class Game:
                 _fl.set_alpha(int(230 * self._boost_flash / 20))
                 self.screen.blit(_fl, (0, 0))
 
+            # Present: scale the game surface into the letterboxed display
+            if self.screen is not self.display:
+                self.display.fill((0, 0, 0))
+                frame = pygame.transform.smoothscale(self.screen, self._target_size)
+                self.display.blit(frame, self._off)
             pygame.display.flip()
             await asyncio.sleep(0)
 
