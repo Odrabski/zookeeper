@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-game",
+      "runtimeExecutable": "pygbag",
+      "runtimeArgs": ["--port", "8000", "game.py"],
+      "port": 8000
+    },
+    {
+      "name": "web-static",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8010", "--directory", "build/web"],
+      "port": 8010
+    },
+    {
+      "name": "scores-api",
+      "runtimeExecutable": "vercel",
+      "runtimeArgs": ["dev", "--cwd", "vercel", "--listen", "3000"],
+      "port": 3000
+    }
+  ]
+}

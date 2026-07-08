@@ -30,6 +30,9 @@ jobs:
       - name: Build web bundle
         run: pygbag --build game.py
 
+      - name: Set black background
+        run: sed -i 's/background-color:powderblue/background-color:black/g; s/background: "#7f7f7f"/background: "#000000"/g' build/web/index.html
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

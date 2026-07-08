@@ -2,8 +2,6 @@
 Zoo Keeper's Rescue & Feast
 A single-button side-scrolling platformer.
 
-pygbag-requirements: numpy
-
 Install: pip install pygame numpy
 Run:     python game.py
 
@@ -74,8 +72,6 @@ C = dict(
 )
 
 # ─── Sound Generation ─────────────────────────────────────────────────────────
-pygame.mixer.pre_init(22050, -16, 2, 512)
-pygame.init()
 
 def _make_tone(freq, ms, vol=0.28, shape="sine"):
     sr = 22050
@@ -221,6 +217,8 @@ def _build_sounds():
             wail      = _make_tone(500,  200, shape="sine"),
             grunt     = _make_tone(100,  200, shape="square"),
             snuffle   = _make_tone(400,  100, shape="sine"),
+            # two-tone alarm, looped while the player is stuck in a hazard
+            danger    = _make_arp([620, 466], 240, vol=0.16, shape="square"),
         )
     except Exception:
         return {}
@@ -228,424 +226,207 @@ def _build_sounds():
 # ─── Pixel-art drawing helpers ────────────────────────────────────────────────
 def _s(scale): return max(1, int(4 * scale))
 
-def draw_zookeeper(surf, cx, cy, frame=0, feeding=False, scale=1.0):
-    """
-    Pixel-art zoo keeper drawn on a 20×52 art-pixel grid (image_5 reference).
-    cx, cy = screen centre-x, feet-y.  Each art pixel = p screen pixels.
-    """
-    p  = max(1, int(3 * scale))   # screen pixels per art pixel
-    ox = cx - 10 * p              # canvas left  (20 art-px wide)
-    oy = cy - 52 * p              # canvas top   (52 art-px tall, sole at row 51)
-
-    def px(col, row, w, h, color):
-        pygame.draw.rect(surf, color,
-                         (ox + col * p, oy + row * p, w * p, h * p))
-
-    # ── Full palette (image_5 reference) ──────────────────────────────────────
-    HATCR=(196,170,108); HATH=(220,198,140); HATD=(154,128,78)
-    BRIM =(70, 86, 50);  BRIMD=(48, 62, 32)
-    BAND =(54, 80, 44);  BANDG=(34, 56, 26)
-    HAIR =(244,213, 45); HAIRD=(208,176, 26)
-    SKN  =(236,196,154); SKND=(200,154,110); SKNL=(250,220,184)
-    CHK  =(218,140,124)
-    EBR  =(88, 56, 24);  EPP=(16,10,4);      EWH=(250,250,250)
-    BROW =(136,96, 26)
-    KH   =(198,172,118); KHL=(222,200,150);  KHD=(154,130,80)
-    TELB =(48,166,186);  TELD=(26,116,136);  ELPH=(16,36,46)
-    NTG  =(212,188,120); NTGD=(56,40,14)
-    VGN  =(34,146,54);   VGND=(16,96,32)
-    ZIPR =(116,116,126)
-    BT   =(106,66,34);   BTD=(68,40,12);     BTL=(134,90,52)
-    BINO =(24,24,30);    BINL=(46,76,116);   BINH=(136,166,196)
-    BKLE =(178,158,64)
-    CLLR =(174,150,96)
-    MOUTH=(176,76,56)
-
-    # Walk animation in art-pixels
-    arm_sw = [0, 1, 0, -1][frame % 4]
-    lo     = [(0,0),(2,-2),(0,0),(-2,2)][frame % 4]
-
-    # ── Row constants (art-pixel rows from top of 52-row canvas) ──────────────
-    # Hat crown  rows  1 – 8
-    # Hat band   rows  8 – 10
-    # Brim       rows 10 – 12
-    # Hair+Face  rows 12 – 23   (hy = 12)
-    # Neck+Coll  rows 21 – 24
-    # Torso      rows 24 – 33   (ty = 24)
-    # Belt       rows 34 – 35   (by = 34)
-    # Legs       rows 36 – 44   (ly = 36)
-    # Boot ank   rows 44 – 47
-    # Boot body  rows 47 – 50
-    # Sole       row  51
-    hy=12; ty=24; by=34; ly=36
-
-    # ── BOOTS ─────────────────────────────────────────────────────────────────
-    if feeding:
-        # front boot flat on ground
-        px(5,47,8,1,BTL); px(5,48,8,3,BT)
-        px(4,50,9,1,BT);  px(4,51,9,1,BTD)
-        # back boot on toe
-        px(0,49,6,2,BT);  px(0,51,6,1,BTD)
-    else:
-        l0,l1=lo
-        # left boot
-        px(3,44+l0,6,1,BTL); px(3,45+l0,6,4,BT)
-        px(2,48+l0,8,2,BT);  px(2,50+l0,8,1,BT); px(2,51+l0,8,1,BTD)
-        if p>=2: px(3,45+l0,1,4,BTL)            # left edge highlight
-        # right boot
-        px(11,44+l1,6,1,BTL); px(11,45+l1,6,4,BT)
-        px(10,48+l1,8,2,BT);  px(10,50+l1,8,1,BT); px(10,51+l1,8,1,BTD)
-        if p>=2: px(11,45+l1,1,4,BTL)
-
-    # ── LEGS ──────────────────────────────────────────────────────────────────
-    if feeding:
-        # front leg bent forward
-        px(7,ly,5,10,KH); px(7,ly,5,1,KHL); px(7,ly+5,5,1,KHD)
-        # back leg under body
-        px(2,ly+1,5,9,KH); px(2,ly+5,5,1,KHD)
-    else:
-        l0,l1=lo
-        px(4,ly+l0,5,9,KH);  px(4,ly+l0,5,1,KHL); px(4,ly+5+l0,5,1,KHD)
-        px(11,ly+l1,5,9,KH); px(11,ly+l1,5,1,KHL); px(11,ly+5+l1,5,1,KHD)
-        # cargo pocket right thigh
-        if p>=2:
-            px(12,ly+1+l1,3,4,KH)
-            px(12,ly+1+l1,3,1,KHD); px(12,ly+1+l1,1,4,KHD)
-            px(14,ly+1+l1,1,4,KHD); px(12,ly+4+l1,3,1,KHD)
-
-    # ── BELT ──────────────────────────────────────────────────────────────────
-    px(3,by,14,1,BANDG)
-    px(3,by+1,14,2,BAND)
-    # buckle
-    px(8,by,4,3,BKLE); px(9,by+1,2,1,BANDG)
-
-    # ── LEFT ARM (behind torso) ────────────────────────────────────────────────
-    if feeding:
-        px(0,ty+1,3,9,KH); px(0,ty+1,3,1,KHL); px(0,ty+9,3,2,SKN)
-    else:
-        px(0,ty+1+arm_sw,3,9,KH); px(0,ty+1+arm_sw,3,1,KHL)
-        px(0,ty+9+arm_sw,3,2,SKN)
-
-    # ── TORSO ─────────────────────────────────────────────────────────────────
-    px(3,ty,14,by-ty,KH)            # fill
-    px(3,ty,1,by-ty,KHD)            # left shadow edge
-    px(16,ty,1,by-ty,KHD)           # right shadow edge
-    px(4,ty,3,by-ty,KHL)            # left highlight strip
-    # sleeve shoulder line
-    px(3,ty,14,1,KHD)
-    # zipper seam
-    px(9,ty,1,by-ty-1,KHD); px(10,ty,1,by-ty-1,KHD)
-    px(9,ty+5,2,1,ZIPR)             # zipper pull
-    # chest pockets L
-    px(4,ty+2,4,5,KH)
-    px(4,ty+2,4,1,KHD); px(4,ty+2,1,5,KHD)
-    px(7,ty+2,1,5,KHD); px(4,ty+6,4,1,KHD)
-    px(5,ty+2,1,1,BKLE)             # button
-    # chest pockets R
-    px(11,ty+2,4,5,KH)
-    px(11,ty+2,4,1,KHD); px(11,ty+2,1,5,KHD)
-    px(14,ty+2,1,5,KHD); px(11,ty+6,4,1,KHD)
-    px(13,ty+2,1,1,BKLE)            # button
-    # collar V-flaps
-    if p>=2:
-        px(5,ty-2,4,3,CLLR); px(11,ty-2,4,3,CLLR)
-        px(8,ty-3,2,2,KHD); px(10,ty-3,2,2,KHD)   # V-notch
-
-    # ── PATCHES ───────────────────────────────────────────────────────────────
-    # Teal elephant patch (left chest, cols 4-8, rows ty+3 to ty+8)
-    px(4,ty+3,5,5,TELB)
-    px(4,ty+3,5,1,TELD); px(4,ty+3,1,5,TELD)
-    px(8,ty+3,1,5,TELD); px(4,ty+7,5,1,TELD)
-    # elephant silhouette
-    if p>=2:
-        px(5,ty+4,4,1,ELPH)          # body top
-        px(5,ty+5,3,2,ELPH)          # body
-        px(4,ty+5,1,2,ELPH)          # trunk
-        px(5,ty+7,1,1,ELPH)          # front leg
-        px(7,ty+7,1,1,ELPH)          # back leg
-
-    # ZOO KEEPER nameplate (right chest, cols 9-14)
-    px(9,ty+3,6,4,NTG)
-    px(9,ty+3,6,1,NTGD); px(9,ty+3,1,4,NTGD)
-    px(14,ty+3,1,4,NTGD); px(9,ty+6,6,1,NTGD)
-
-    # SAVE THE ANIMALS patch (right arm, cols 15-18)
-    px(15,ty+7,4,5,VGN)
-    px(15,ty+7,4,1,VGND); px(15,ty+7,1,5,VGND)
-    px(18,ty+7,1,5,VGND); px(15,ty+11,4,1,VGND)
-
-    # ── RIGHT ARM + BINOCULARS ────────────────────────────────────────────────
-    if feeding:
-        px(14,ty+1,9,3,KH); px(14,ty+1,9,1,KHL)
-        px(22,ty+1,3,3,SKN)
-        # food scatter
-        px(19,ty-2,2,2,(240,140,40))
-        px(21,ty-1,2,2,(100,200,70))
-        px(18,ty-3,2,2,(220,60,60))
-    else:
-        px(17,ty+1-arm_sw,3,9,KH); px(17,ty+1-arm_sw,3,1,KHL)
-        px(17,ty+9-arm_sw,3,2,SKN)
-        # binoculars (two 3×5 barrels, bridge, blue lenses)
-        br=ty+10-arm_sw
-        px(15,br,3,5,BINO); px(18,br,3,5,BINO)
-        px(16,br,2,1,BINO)                    # bridge
-        px(15,br+3,3,2,BINL); px(18,br+3,3,2,BINL)   # lenses
-        px(15,br+1,1,1,BINH); px(18,br+1,1,1,BINH)   # glints
-
-    # ── NECK ──────────────────────────────────────────────────────────────────
-    px(8,ty-4,4,5,SKN); px(11,ty-4,1,5,SKND)
-
-    # ── HAIR (drawn before face so face overlaps) ─────────────────────────────
-    # wide bowl-cut hair mass below brim
-    px(1,hy,3,10,HAIR)              # left fall
-    px(16,hy,3,10,HAIR)             # right fall
-    px(3,hy,4,8,HAIRD)              # left inner shadow
-    px(13,hy,4,8,HAIRD)             # right inner shadow
-    px(4,hy,12,2,HAIR)              # top hair strip (below brim)
-    px(5,hy+2,10,2,HAIRD)          # fringe shadow
-
-    # ── FACE ──────────────────────────────────────────────────────────────────
-    # forehead + oval
-    px(5,hy,10,1,SKNL)
-    px(4,hy+1,12,1,SKNL)
-    px(4,hy+2,12,9,SKN)
-    # side face shadows
-    px(4,hy+2,1,9,SKND); px(15,hy+2,1,9,SKND)
-    # chin
-    px(5,hy+11,10,1,SKN); px(6,hy+12,8,1,SKND)
-    # rosy cheeks
-    px(5,hy+7,2,2,CHK); px(13,hy+7,2,2,CHK)
-    # eyebrows
-    px(5,hy+2,4,1,BROW); px(11,hy+2,4,1,BROW)
-    # left eye: white 3×3, iris 2×2, pupil 1×1
-    px(6,hy+3,3,3,EWH); px(7,hy+4,2,2,EBR); px(7,hy+5,1,1,EPP)
-    if p>=2: px(6,hy+3,1,1,EWH)   # glint
-    # right eye
-    px(11,hy+3,3,3,EWH); px(12,hy+4,2,2,EBR); px(12,hy+5,1,1,EPP)
-    if p>=2: px(11,hy+3,1,1,EWH)
-    # nose
-    px(9,hy+7,2,1,SKND)
-    # mouth
-    px(7,hy+9,6,1,MOUTH)           # lip line
-    px(7,hy+10,1,1,MOUTH); px(12,hy+10,1,1,MOUTH)  # corners
-    px(8,hy+9,4,1,SKNL)            # tooth highlight
-
-    # ── PITH HELMET (drawn last — covers top of face & hair) ──────────────────
-    hat_top=1   # art-row of crown peak
-    # crown dome (10 wide, centred at col 10)
-    px(7,hat_top,6,1,HATH)                    # peak highlight
-    px(5,hat_top+1,10,1,HATCR)
-    px(4,hat_top+2,12,1,HATH)                 # highlight band
-    px(4,hat_top+3,12,4,HATCR)                # crown bulk
-    # seam cross
-    px(9,hat_top,2,8,HATD)                    # vertical seam
-    px(4,hat_top+4,12,1,HATD)                 # horizontal seam
-    px(4,hat_top+5,12,2,HATCR)
-    # green band
-    px(3,hat_top+7,14,1,BANDG)
-    px(3,hat_top+8,14,2,BAND)
-    px(3,hat_top+9,14,1,BANDG)
-    # brim (very wide, dark olive-green per image_5)
-    px(1,hat_top+9,18,2,BRIM)                 # brim top face (rows 10-11)
-    px(0,hat_top+11,20,1,BRIMD)               # brim underside at row 12
-    # hair fringe peeking below brim edge (drawn over brim underside)
-    px(5,hy,10,1,HAIR)
-
-_ANIMAL_FRAME_OVERRIDE = None   # set to 0 when drawing HUD legend for static icons
+# When not None, animal draw functions show this fixed frame index instead of
+# animating — used by the HUD legend. (Set/reset in _render_hud.)
+_ANIMAL_FRAME_OVERRIDE = None
 
 def _normalize_horizontal(frames):
     # Shift each frame so its content x-center aligns with the average — eliminates horizontal jitter between frames.
     if len(frames) < 2:
         return frames
-    import numpy as np
-    cx_list = []
-    for surf in frames:
-        w, h = surf.get_size()
-        arr = pygame.surfarray.array_alpha(surf)  # shape (w, h)
-        col_has = (arr > 10).any(axis=1)          # True for each column that has visible pixels
-        if col_has.any():
-            l = int(col_has.argmax())
-            r = w - int(col_has[::-1].argmax())
-            cx_list.append((l + r) / 2.0)
-        else:
-            cx_list.append(w / 2.0)
-    avg_cx = sum(cx_list) / len(cx_list)
-    result = []
-    for i, surf in enumerate(frames):
-        dx = int(round(avg_cx - cx_list[i]))
-        if dx == 0:
-            result.append(surf)
-        else:
+    if not _HAS_NUMPY:
+        return frames
+    try:
+        import numpy as np
+        cx_list = []
+        for surf in frames:
             w, h = surf.get_size()
-            norm = pygame.Surface((w, h), pygame.SRCALPHA)
-            norm.blit(surf, (dx, 0))
-            result.append(norm)
-    return result
+            arr = pygame.surfarray.array_alpha(surf)  # shape (w, h)
+            col_has = (arr > 10).any(axis=1)          # True for each column that has visible pixels
+            if col_has.any():
+                l = int(col_has.argmax())
+                r = w - int(col_has[::-1].argmax())
+                cx_list.append((l + r) / 2.0)
+            else:
+                cx_list.append(w / 2.0)
+        avg_cx = sum(cx_list) / len(cx_list)
+        result = []
+        for i, surf in enumerate(frames):
+            dx = int(round(avg_cx - cx_list[i]))
+            if dx == 0:
+                result.append(surf)
+            else:
+                w, h = surf.get_size()
+                norm = pygame.Surface((w, h), pygame.SRCALPHA)
+                norm.blit(surf, (dx, 0))
+                result.append(norm)
+        return result
+    except Exception:
+        return frames
 
 def _autocrop(surf):
-    import numpy as np
-    arr = pygame.surfarray.array_alpha(surf)  # (w, h)
-    cols = (arr > 10).any(axis=1)
-    rows = (arr > 10).any(axis=0)
-    if not cols.any() or not rows.any():
+    if not _HAS_NUMPY:
         return surf
-    x0, x1 = int(cols.argmax()), int(surf.get_width()  - cols[::-1].argmax())
-    y0, y1 = int(rows.argmax()), int(surf.get_height() - rows[::-1].argmax())
-    return surf.subsurface((x0, y0, x1 - x0, y1 - y0)).copy()
-
-_LION_CACHE: dict = {}   # target_h → list[Surface]
-_LION_WALK_FILES = ["animals/lion/leo-w1.png", "animals/lion/leo-w2.png", "animals/lion/leo-w1.png", "animals/lion/leo-w2.png", "animals/lion/leo-w3.png", "animals/lion/leo-w1.png", "animals/lion/leo-w2.png"]
-_LION_FED_FILE   = "animals/lion/leo-fed.png"
-
-def _get_lion_frames(scale):
-    target_h = max(8, int(117 * scale))
-    if target_h in _LION_CACHE:
-        return _LION_CACHE[target_h]
     try:
-        frames = []
-        for fname in _LION_WALK_FILES:
-            img = pygame.image.load(fname).convert_alpha()
-            _key_white(img)
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        frames = _normalize_horizontal(frames)
-        fed_img = pygame.image.load(_LION_FED_FILE).convert_alpha()
-        _key_white(fed_img)
-        tw = max(1, int(fed_img.get_width() * target_h / fed_img.get_height()))
-        frames.append(pygame.transform.smoothscale(fed_img, (tw, target_h)))
-        _LION_CACHE[target_h] = frames
-        return frames
+        import numpy as np
+        arr = pygame.surfarray.array_alpha(surf)  # (w, h)
+        cols = (arr > 10).any(axis=1)
+        rows = (arr > 10).any(axis=0)
+        if not cols.any() or not rows.any():
+            return surf
+        x0, x1 = int(cols.argmax()), int(surf.get_width()  - cols[::-1].argmax())
+        y0, y1 = int(rows.argmax()), int(surf.get_height() - rows[::-1].argmax())
+        return surf.subsurface((x0, y0, x1 - x0, y1 - y0)).copy()
     except Exception:
-        _LION_CACHE[target_h] = []
-        return []
+        return surf
 
-def draw_lion(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_lion_frames(scale)
-    if frames:
-        n_walk = len(frames) - 1
-        if fed:
-            img = frames[-1]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 200) % n_walk
-            img = frames[idx]
-        w, h = img.get_width(), img.get_height()
-        surf.blit(img, (cx - w // 2, cy - h))
+# ─── Generic animal sprite factory ────────────────────────────────────────────
+# Almost every animal follows the same recipe: load walk frames (from files or
+# a sprite sheet), colour-key / autocrop / normalize as needed, scale to a base
+# height, and append a fed frame.  _make_frame_getter builds the cached frame
+# loader and _make_animal_draw builds the draw function on top of it.
 
-_ELEPHANT_CACHE: dict = {}
+def _make_frame_getter(base_h, files=None, fed_file=None, sheet=None, n_cells=0,
+                       sheet_crop=None, key=None, autocrop=False, normalize=False,
+                       flip=False, fed_h=None, fed_with_walk=False):
+    """Build a cached ``get_frames(scale) -> list[Surface]`` loader.
 
-_ELEPH_WALK_FILES = ["animals/elephant/elo01.png", "animals/elephant/elo02.png", "animals/elephant/elo03.png", "animals/elephant/elo04.png"]
-_ELEPH_FED_FILE   = "animals/elephant/elo-fed.png"
+    key: None | "white" | "black" — near-colour to knock out.
+    fed_with_walk: process the fed frame in the same loop as the walk frames
+                   (fed frames added separately are never normalized/flipped).
+    fed_h: fed frame display height when it differs from base_h.
+    """
+    cache = {}
 
-def _get_elephant_frames(scale):
-    target_h = max(8, int(156 * scale))
-    if target_h in _ELEPHANT_CACHE:
-        return _ELEPHANT_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _ELEPH_WALK_FILES + [_ELEPH_FED_FILE]:
-            img = pygame.image.load(fname).convert_alpha()
+    def _key_img(img):
+        if key == "white":
             _key_white(img)
+        elif key == "black":
+            _key_black(img)
+
+    def _prep(img, target_h):
+        _key_img(img)
+        if autocrop:
             img = _autocrop(img)
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        _ELEPHANT_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _ELEPHANT_CACHE[target_h] = []
-        return []
+        h = img.get_height()
+        if h > 0:
+            tw = max(1, int(img.get_width() * target_h / h))
+            img = pygame.transform.smoothscale(img, (tw, target_h))
+        if flip:
+            img = pygame.transform.flip(img, True, False)
+        return img
 
-def draw_elephant(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_elephant_frames(scale)
-    if frames:
-        n_walk = len(frames) - 1
-        if fed:
+    def get_frames(scale):
+        target_h = max(8, int(base_h * scale))
+        if target_h in cache:
+            return cache[target_h]
+        try:
+            if sheet is not None:
+                raw = pygame.image.load(sheet)
+                sh_img = raw.convert_alpha() if pygame.display.get_surface() else raw
+                fw = sh_img.get_width() // n_cells
+                y0, ch = sheet_crop if sheet_crop else (0, sh_img.get_height())
+                cells = [sh_img.subsurface((i * fw, y0, fw, ch)).copy()
+                         for i in range(n_cells)]
+            else:
+                srcs = list(files) + ([fed_file] if fed_file and fed_with_walk else [])
+                cells = [pygame.image.load(f).convert_alpha() for f in srcs]
+            frames = [_prep(img, target_h) for img in cells]
+            if normalize:
+                frames = _normalize_horizontal(frames)
+            if fed_file and not fed_with_walk:
+                img = pygame.image.load(fed_file).convert_alpha()
+                _key_img(img)
+                fh = max(8, int((fed_h if fed_h else base_h) * scale))
+                tw = max(1, int(img.get_width() * fh / img.get_height()))
+                frames.append(pygame.transform.smoothscale(img, (tw, fh)))
+            cache[target_h] = frames
+            return frames
+        except Exception:
+            cache[target_h] = []
+            return []
+
+    return get_frames
+
+def _make_animal_draw(get_frames, ms=200, dy=0, fed_dy=None, fed_mode="last",
+                      fallback=None):
+    """Build a ``draw(surf, cx, cy, scale, fed)`` function.
+
+    fed_mode: "last"   — fed shows the last frame, walk cycles the rest;
+              "cycle"  — walk cycles ALL frames, fed still shows the last;
+              "ignore" — no dedicated fed frame, always cycle;
+              "check"  — always cycle + green check overlay when fed.
+    dy/fed_dy: extra y offset so visual feet touch the surface.
+    """
+    def draw(surf, cx, cy, scale=1.0, fed=False):
+        frames = get_frames(scale)
+        if not frames:
+            if fallback:
+                fallback(surf, cx, cy, scale, fed)
+            return
+        n = len(frames)
+        n_walk = n - 1 if (fed_mode == "last" and n > 1) else n
+        if fed and fed_mode in ("last", "cycle"):
             img = frames[-1]
         else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 220) % n_walk
-            img = frames[idx]
+            idx = (_ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None
+                   else pygame.time.get_ticks() // ms)
+            img = frames[idx % n_walk]
         w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
-    else:
-        s = _s(scale)
-        G = (160,160,160)
-        pygame.draw.rect(surf, G, (cx-8*s, cy-16*s, 16*s, 14*s), border_radius=3*s)
-        pygame.draw.circle(surf, G, (cx-2*s, cy-20*s), 7*s)
-        if fed:
-            pygame.draw.lines(surf,(60,220,60),False,[(cx-2*s,cy-34*s),(cx,cy-31*s),(cx+4*s,cy-37*s)],2)
+        off = fed_dy if (fed and fed_dy is not None) else dy
+        surf.blit(img, (cx - w // 2, cy - h + off))
+        if fed and fed_mode == "check":
+            s = _s(scale)
+            pygame.draw.lines(surf, (60, 220, 60), False,
+                              [(cx - 2 * s, cy - h - 4 * s), (cx, cy - h - 2 * s),
+                               (cx + 4 * s, cy - h - 6 * s)], 2)
+    return draw
 
-_GIRAFFE_CACHE: dict = {}  # cleared for resize
-_GIRAFFE_WALK_FILES = ["animals/giraffe/gir001.png", "animals/giraffe/gir002.png"]
-_GIRAFFE_FED_FILE   = "animals/giraffe/gir003.png"
+_get_lion_frames = _make_frame_getter(
+    117,
+    files=["animals/lion/leo-w1.png", "animals/lion/leo-w2.png", "animals/lion/leo-w1.png",
+           "animals/lion/leo-w2.png", "animals/lion/leo-w3.png", "animals/lion/leo-w1.png",
+           "animals/lion/leo-w2.png"],
+    fed_file="animals/lion/leo-fed.png", key="white", normalize=True)
+draw_lion = _make_animal_draw(_get_lion_frames, ms=200)
 
-def _get_giraffe_frames(scale):
-    target_h = max(8, int(138 * scale))
-    if target_h in _GIRAFFE_CACHE:
-        return _GIRAFFE_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _GIRAFFE_WALK_FILES:
-            img = pygame.image.load(fname).convert_alpha()
-            _key_white(img)
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        frames = _normalize_horizontal(frames)
-        fed_img = pygame.image.load(_GIRAFFE_FED_FILE).convert_alpha()
-        _key_white(fed_img)
-        tw = max(1, int(fed_img.get_width() * target_h / fed_img.get_height()))
-        frames.append(pygame.transform.smoothscale(fed_img, (tw, target_h)))
-        _GIRAFFE_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _GIRAFFE_CACHE[target_h] = []
-        return []
-
-def draw_giraffe(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_giraffe_frames(scale)
-    if frames:
-        n_walk = len(frames) - 1
-        if fed:
-            img = frames[-1]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 280) % n_walk
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
-        return
+def _fb_elephant(surf, cx, cy, scale, fed):
     s = _s(scale)
-    COL, SPOT = (230,190,60),(180,130,30)
+    G = (160,160,160)
+    pygame.draw.rect(surf, G, (cx-8*s, cy-16*s, 16*s, 14*s), border_radius=3*s)
+    pygame.draw.circle(surf, G, (cx-2*s, cy-20*s), 7*s)
+    if fed:
+        pygame.draw.lines(surf,(60,220,60),False,[(cx-2*s,cy-34*s),(cx,cy-31*s),(cx+4*s,cy-37*s)],2)
+
+_get_elephant_frames = _make_frame_getter(
+    156,
+    files=["animals/elephant/elo01.png", "animals/elephant/elo02.png",
+           "animals/elephant/elo03.png", "animals/elephant/elo04.png"],
+    fed_file="animals/elephant/elo-fed.png", key="white", autocrop=True, fed_with_walk=True)
+draw_elephant = _make_animal_draw(_get_elephant_frames, ms=220, fallback=_fb_elephant)
+
+def _fb_giraffe(surf, cx, cy, scale, fed):
+    s = _s(scale)
+    COL = (230,190,60)
     pygame.draw.rect(surf, COL, (cx-2*s, cy-34*s, 4*s, 20*s))
     pygame.draw.ellipse(surf, COL, (cx-3*s, cy-40*s, 6*s, 7*s))
     pygame.draw.rect(surf, COL,(cx-5*s,cy-16*s,10*s,14*s),border_radius=2*s)
     for lx in [cx-4*s,cx-s,cx+s,cx+3*s]:
         pygame.draw.rect(surf,COL,(lx,cy-3*s,2*s,3*s))
 
-_HORSE_CACHE: dict = {}
+_get_giraffe_frames = _make_frame_getter(
+    138, files=["animals/giraffe/gir001.png", "animals/giraffe/gir002.png"],
+    fed_file="animals/giraffe/gir003.png", key="white", normalize=True)
+draw_giraffe = _make_animal_draw(_get_giraffe_frames, ms=280, fallback=_fb_giraffe)
 
-_HORSE_WALK_FILES = ["animals/horse/horsey0001.png", "animals/horse/horsey0002.png", "animals/horse/horsey0003.png"]
-_HORSE_FED_FILE  = "animals/horse/horse-fed.png"
-
-def _get_horse_frames(scale):
-    target_h = max(8, int(156 * scale))
-    if target_h in _HORSE_CACHE:
-        return _HORSE_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _HORSE_WALK_FILES:
-            img = pygame.image.load(fname).convert_alpha()
-            _key_white(img)
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        fed_img = pygame.image.load(_HORSE_FED_FILE).convert_alpha()
-        _key_white(fed_img)
-        tw = max(1, int(fed_img.get_width() * target_h / fed_img.get_height()))
-        frames.append(pygame.transform.smoothscale(fed_img, (tw, target_h)))
-        _HORSE_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _HORSE_CACHE[target_h] = []
-        return []
+_get_horse_frames = _make_frame_getter(
+    156,
+    files=["animals/horse/horsey0001.png", "animals/horse/horsey0002.png",
+           "animals/horse/horsey0003.png"],
+    fed_file="animals/horse/horse-fed.png", key="white")
 
 def draw_horse(surf, cx, cy, scale=1.0, fed=False):
+    # Custom gait timing (100/100/700 ms) — doesn't fit the generic draw factory.
     frames = _get_horse_frames(scale)
     if frames:
         if fed:
@@ -681,103 +462,27 @@ def draw_horse(surf, cx, cy, scale=1.0, fed=False):
     if fed:
         pygame.draw.lines(surf,(60,220,60),False,[(cx-2*s,cy-28*s),(cx,cy-25*s),(cx+4*s,cy-31*s)],2)
 
-_PARROT_CACHE: dict = {}
-
-def _get_parrot_frames(scale):
-    target_h = max(8, int(158 * scale))
-    if target_h in _PARROT_CACHE:
-        return _PARROT_CACHE[target_h]
-    try:
-        raw = pygame.image.load("animals/parrot/parrot_sheet.png").convert_alpha()
-        fw = raw.get_width() // 4
-        sh = raw.get_height()
-        frames = []
-        for i in range(4):
-            cell = raw.subsurface((i * fw, 0, fw, sh)).copy()
-            _key_white(cell)
-            tw = max(1, int(fw * target_h / sh))
-            frames.append(pygame.transform.smoothscale(cell, (tw, target_h)))
-        frames = _normalize_horizontal(frames)
-        _PARROT_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _PARROT_CACHE[target_h] = []
-        return []
-
-def draw_parrot(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_parrot_frames(scale)
-    if frames:
-        idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 200) % 4
-        img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
-        return
+def _fb_parrot(surf, cx, cy, scale, fed):
     s = _s(scale)
     pygame.draw.ellipse(surf,(40,180,50),(cx-3*s,cy-14*s,6*s,10*s))
     pygame.draw.circle(surf,(40,180,50),(cx,cy-16*s),4*s)
 
-def draw_tiger(surf, cx, cy, scale=1.0, fed=False):
-    s = _s(scale)
-    COL,STR=(220,120,30),(80,50,10)
-    pygame.draw.rect(surf,COL,(cx-4*s,cy-14*s,8*s,12*s),border_radius=2*s)
-    pygame.draw.circle(surf,COL,(cx,cy-18*s),5*s)
-    # stripes on body
-    for sx in [cx-2*s,cx,cx+2*s]:
-        pygame.draw.line(surf,STR,(sx,cy-13*s),(sx,cy-6*s),max(1,s))
-    # stripes on head
-    pygame.draw.line(surf,STR,(cx-3*s,cy-20*s),(cx-s,cy-18*s),max(1,s))
-    pygame.draw.line(surf,STR,(cx+s,cy-20*s),(cx+3*s,cy-18*s),max(1,s))
-    # eye
-    pygame.draw.circle(surf,(240,200,30),(cx-2*s,cy-19*s),s)
-    pygame.draw.circle(surf,(240,200,30),(cx+2*s,cy-19*s),s)
-    pygame.draw.circle(surf,(10,10,10),(cx-2*s,cy-19*s),max(1,s-1))
-    pygame.draw.circle(surf,(10,10,10),(cx+2*s,cy-19*s),max(1,s-1))
-    # muzzle
-    pygame.draw.ellipse(surf,(240,200,180),(cx-2*s,cy-17*s,4*s,3*s))
-    # legs
-    for lx in [cx-3*s,cx,cx+2*s]:
-        pygame.draw.rect(surf,COL,(lx,cy-3*s,2*s,3*s))
-    # tail
-    pygame.draw.line(surf,COL,(cx+4*s,cy-10*s),(cx+8*s,cy-6*s),max(1,s))
-    if fed:
-        pygame.draw.lines(surf,(60,220,60),False,[(cx-2*s,cy-30*s),(cx,cy-27*s),(cx+4*s,cy-33*s)],2)
+_get_parrot_frames = _make_frame_getter(
+    158, sheet="animals/parrot/parrot_sheet.png", n_cells=4,
+    key="white", normalize=True)
+draw_parrot = _make_animal_draw(_get_parrot_frames, ms=200, fed_mode="ignore",
+                                fallback=_fb_parrot)
 
-_DUCK_CACHE: dict = {}
-
-def _get_duck_frames(scale):
-    target_h = max(8, int(120 * scale))
-    if target_h in _DUCK_CACHE:
-        return _DUCK_CACHE[target_h]
-    try:
-        raw = pygame.image.load("animals/monkey/duck_sheet.png").convert_alpha()
-        fw = raw.get_width() // 4
-        sh = raw.get_height()
-        frames = []
-        for i in range(4):
-            cell = raw.subsurface((i * fw, 0, fw, sh)).copy()
-            _key_white(cell)
-            cell = _autocrop(cell)
-            cw, ch = cell.get_size()
-            tw = max(1, int(cw * target_h / ch))
-            frames.append(pygame.transform.smoothscale(cell, (tw, target_h)))
-        frames = _normalize_horizontal(frames)
-        _DUCK_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _DUCK_CACHE[target_h] = []
-        return []
-
-def draw_rooster(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_duck_frames(scale)
-    if frames:
-        idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 200) % 4
-        img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
-        return
+def _fb_rooster(surf, cx, cy, scale, fed):
     s = _s(scale)
     pygame.draw.ellipse(surf,(200,160,80),(cx-4*s,cy-12*s,8*s,10*s))
     pygame.draw.circle(surf,(200,160,80),(cx-s,cy-15*s),3*s)
+
+_get_duck_frames = _make_frame_getter(
+    120, sheet="animals/monkey/duck_sheet.png", n_cells=4,
+    key="white", autocrop=True, normalize=True)
+draw_rooster = _make_animal_draw(_get_duck_frames, ms=200, fed_mode="ignore",
+                                 fallback=_fb_rooster)
 
 # ─── Player sprite sheet ──────────────────────────────────────────────────────
 _PLAYER_FRAMES: list = []          # run frames (6)
@@ -811,7 +516,8 @@ def _load_player_frames():
     if not _PLAYER_FEED_FRAMES:
         for fname in ("animals/zookeeper/feedme0.png", "animals/zookeeper/feedme1.png"):
             try:
-                img = _scale_to_h(pygame.image.load(fname).convert_alpha(), _PLAYER_H)
+                # Feed art reads taller than the run frames — display 10px shorter
+                img = _scale_to_h(pygame.image.load(fname).convert_alpha(), _PLAYER_H - 10)
                 _PLAYER_FEED_FRAMES.append(img)
             except Exception:
                 pass
@@ -830,6 +536,12 @@ def draw_player(surf, cx, cy, state, invinc, feed_timer=0, jump_launch=0, land_t
     _load_player_frames()
     if state == "dead":
         return
+    # Landing dust puff — first few frames after touching down
+    if state == "run" and land_timer >= 10:
+        t = 14 - land_timer          # 0..4 since landing
+        for dx, dy in ((-10, -2), (10, -2), (-16, -6), (16, -6)):
+            r = max(1, 2 + t - abs(dx) // 12)
+            pygame.draw.circle(surf, (214, 196, 158), (cx + dx * (1 + t) // 2, cy + dy), r)
     if invinc > 0 and invinc % 6 < 3:
         return
     if duck_timer > 0 and _PLAYER_DUCK_FRAME:
@@ -855,7 +567,9 @@ def draw_player(surf, cx, cy, state, invinc, feed_timer=0, jump_launch=0, land_t
     else:
         return
     w, h = frame.get_width(), frame.get_height()
-    surf.blit(frame, (cx - w // 2, cy - h))
+    # Feed art sits slightly higher than the run frames — nudge it down to match
+    dy = 5 if state == "feed" else 0
+    surf.blit(frame, (cx - w // 2, cy - h + dy))
 
 _PENGUIN_FRAMES_CACHE: dict = {}   # target_h → list[Surface]  (rebuilt on scale change)
 _PENGUIN_SHEET_PATH = "animals/penguins/penguins_sheet.png"
@@ -912,42 +626,7 @@ def draw_penguins(surf, cx, cy, scale=1.0, fed=False):
             pygame.draw.lines(surf,(60,220,60),False,
                               [(cx-2*s,cy-22*s),(cx,cy-19*s),(cx+4*s,cy-25*s)],2)
 
-_RABBIT_CACHE: dict = {}
-
-_RABBIT_WALK_FILES = ["animals/rabbit/rab22.png", "animals/rabbit/rab33.png"]
-_RABBIT_FED_FILE   = "animals/rabbit/rab44fed.png"
-
-def _get_rabbit_frames(scale):
-    target_h = max(8, int(138 * scale))
-    if target_h in _RABBIT_CACHE:
-        return _RABBIT_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _RABBIT_WALK_FILES:
-            img = pygame.image.load(fname).convert_alpha()
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        frames = _normalize_horizontal(frames)
-        fed_img = pygame.image.load(_RABBIT_FED_FILE).convert_alpha()
-        tw = max(1, int(fed_img.get_width() * target_h / fed_img.get_height()))
-        frames.append(pygame.transform.smoothscale(fed_img, (tw, target_h)))
-        _RABBIT_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _RABBIT_CACHE[target_h] = []
-        return []
-
-def draw_rabbit(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_rabbit_frames(scale)
-    if frames:
-        if fed and len(frames) >= 3:
-            img = frames[2]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 300) % 2
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
-        return
+def _fb_rabbit(surf, cx, cy, scale, fed):
     s = _s(scale)
     W,P=(220,210,200),(200,150,160)
     pygame.draw.ellipse(surf,W,(cx-4*s,cy-26*s,3*s,10*s))
@@ -965,86 +644,12 @@ def draw_rabbit(surf, cx, cy, scale=1.0, fed=False):
     if fed:
         pygame.draw.lines(surf,(60,220,60),False,[(cx-2*s,cy-34*s),(cx,cy-31*s),(cx+4*s,cy-37*s)],2)
 
-def draw_eagle(surf, cx, cy, scale=1.0, fed=False):
-    s = _s(scale)
-    # body
-    pygame.draw.ellipse(surf,(80,60,30),(cx-4*s,cy-14*s,8*s,12*s))
-    # white head
-    pygame.draw.circle(surf,(240,240,230),(cx,cy-18*s),4*s)
-    # beak
-    pygame.draw.polygon(surf,(220,180,30),[(cx+3*s,cy-18*s),(cx+6*s,cy-17*s),(cx+3*s,cy-16*s)])
-    # eye
-    pygame.draw.circle(surf,(220,160,30),(cx+s,cy-19*s),s+1)
-    pygame.draw.circle(surf,(20,10,0),(cx+s,cy-19*s),s)
-    # wings spread
-    pygame.draw.polygon(surf,(60,45,20),[(cx-4*s,cy-12*s),(cx-14*s,cy-8*s),(cx-4*s,cy-6*s)])
-    pygame.draw.polygon(surf,(60,45,20),[(cx+4*s,cy-12*s),(cx+14*s,cy-8*s),(cx+4*s,cy-6*s)])
-    pygame.draw.polygon(surf,(90,70,30),[(cx-4*s,cy-10*s),(cx-12*s,cy-7*s),(cx-4*s,cy-8*s)])
-    pygame.draw.polygon(surf,(90,70,30),[(cx+4*s,cy-10*s),(cx+12*s,cy-7*s),(cx+4*s,cy-8*s)])
-    # tail
-    for i in range(3):
-        pygame.draw.line(surf,(70,55,25),(cx-s+i*s,cy-3*s),(cx-s+i*s,cy+2*s),max(1,s))
-    # talons
-    pygame.draw.line(surf,(200,160,40),(cx-2*s,cy-2*s),(cx-4*s,cy),max(1,s))
-    pygame.draw.line(surf,(200,160,40),(cx+2*s,cy-2*s),(cx+4*s,cy),max(1,s))
-    if fed:
-        pygame.draw.lines(surf,(60,220,60),False,[(cx-2*s,cy-30*s),(cx,cy-27*s),(cx+4*s,cy-33*s)],2)
+_get_rabbit_frames = _make_frame_getter(
+    138, files=["animals/rabbit/rab22.png", "animals/rabbit/rab33.png"],
+    fed_file="animals/rabbit/rab44fed.png", normalize=True)
+draw_rabbit = _make_animal_draw(_get_rabbit_frames, ms=300, fallback=_fb_rabbit)
 
-_BEAR_CACHE: dict = {}
-
-_BEAR_WALK_FILES = ["animals/bear/bearc2.png", "animals/bear/bearc4.png", "animals/bear/bearc3.png"]
-_BEAR_FED_FILE   = "animals/bear/bearc1.png"
-_BEAR_CAVE_CACHE: dict = {}
-
-def _get_bear_cave(target_h):
-    if target_h in _BEAR_CAVE_CACHE:
-        return _BEAR_CAVE_CACHE[target_h]
-    try:
-        raw = pygame.image.load("animals/bear/cavebear.png").convert_alpha()
-        cave_w = min(236, raw.get_width())
-        cave_h = max(1, int(raw.get_height() * cave_w / raw.get_width()))
-        img = pygame.transform.smoothscale(raw, (cave_w, cave_h))
-        _BEAR_CAVE_CACHE[target_h] = img
-        return img
-    except Exception:
-        _BEAR_CAVE_CACHE[target_h] = None
-        return None
-
-def _get_bear_frames(scale):
-    target_h = max(8, int(144 * scale))
-    if target_h in _BEAR_CACHE:
-        return _BEAR_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _BEAR_WALK_FILES:
-            img = pygame.image.load(fname).convert_alpha()
-            _key_white(img)
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        frames = _normalize_horizontal(frames)
-        fed_img = pygame.image.load(_BEAR_FED_FILE).convert_alpha()
-        _key_white(fed_img)
-        tw = max(1, int(fed_img.get_width() * target_h / fed_img.get_height()))
-        frames.append(pygame.transform.smoothscale(fed_img, (tw, target_h)))
-        _BEAR_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _BEAR_CACHE[target_h] = []
-        return []
-
-def draw_bear(surf, cx, cy, scale=1.0, fed=False):
-    target_h = max(8, int(144 * scale))
-    frames = _get_bear_frames(scale)
-    if frames:
-        n_walk = len(frames) - 1
-        if fed and n_walk < len(frames):
-            img = frames[-1]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 300) % n_walk
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h + 7))
-        return
+def _fb_bear(surf, cx, cy, scale, fed):
     s = _s(scale)
     COL,D=(80,55,35),(55,35,20)
     pygame.draw.ellipse(surf,COL,(cx-5*s,cy-14*s,10*s,12*s))
@@ -1059,71 +664,18 @@ def draw_bear(surf, cx, cy, scale=1.0, fed=False):
     if fed:
         pygame.draw.lines(surf,(60,220,60),False,[(cx-2*s,cy-30*s),(cx,cy-27*s),(cx+4*s,cy-33*s)],2)
 
-_PANDA_CACHE: dict = {}
-_PANDA_WALK_FILE = "animals/panda/panda1.png"
-_PANDA_FED_FILE  = "animals/panda/pandafed.png"
+_get_bear_frames = _make_frame_getter(
+    144,
+    files=["animals/bear/bearc2.png", "animals/bear/bearc4.png", "animals/bear/bearc3.png"],
+    fed_file="animals/bear/bearc1.png", key="white", normalize=True)
+draw_bear = _make_animal_draw(_get_bear_frames, ms=300, dy=7, fallback=_fb_bear)
 
-def _get_panda_frames(scale):
-    target_h = max(8, int(144 * scale))
-    if target_h in _PANDA_CACHE:
-        return _PANDA_CACHE[target_h]
-    try:
-        frames = []
-        raw = pygame.image.load(_PANDA_WALK_FILE).convert_alpha()
-        tw = max(1, int(raw.get_width() * target_h / raw.get_height()))
-        frames.append(pygame.transform.smoothscale(raw, (tw, target_h)))
-        fed = pygame.image.load(_PANDA_FED_FILE).convert_alpha()
-        tw2 = max(1, int(fed.get_width() * target_h / fed.get_height()))
-        frames.append(pygame.transform.smoothscale(fed, (tw2, target_h)))
-        _PANDA_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _PANDA_CACHE[target_h] = []
-        return []
+_get_panda_frames = _make_frame_getter(
+    144, files=["animals/panda/panda1.png"],
+    fed_file="animals/panda/pandafed.png", fed_with_walk=True)
+draw_panda = _make_animal_draw(_get_panda_frames, dy=5, fed_dy=15)
 
-def draw_panda(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_panda_frames(scale)
-    if frames:
-        img = frames[-1] if fed else frames[0]
-        w, h = img.get_size()
-        offset_y = 15 if fed else 5
-        surf.blit(img, (cx - w // 2, cy - h + offset_y))
-
-_PEACOCK_CACHE: dict = {}
-
-_PEACOCK_WALK_FILES = ["animals/peacock/peacock100.png", "animals/peacock/peacock101.png", "animals/peacock/peacock102.png", "animals/peacock/peacock103.png"]
-_PEACOCK_FED_FILE   = "animals/peacock/peacock103.png"
-
-def _get_peacock_frames(scale):
-    target_h = max(8, int(102 * scale))
-    if target_h in _PEACOCK_CACHE:
-        return _PEACOCK_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _PEACOCK_WALK_FILES:
-            img = pygame.image.load(fname).convert_alpha()
-            _key_white(img)
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        frames = _normalize_horizontal(frames)
-        _PEACOCK_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _PEACOCK_CACHE[target_h] = []
-        return []
-
-def draw_peacock(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_peacock_frames(scale)
-    if frames:
-        n = len(frames)
-        if fed:
-            img = frames[-1]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 280) % n
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
-        return
+def _fb_peacock(surf, cx, cy, scale, fed):
     s = _s(scale)
     fan_cols = [(30,100,180),(20,160,120),(100,60,160),(180,140,20)]
     for i,ang in enumerate(range(-70,80,20)):
@@ -1134,43 +686,15 @@ def draw_peacock(surf, cx, cy, scale=1.0, fed=False):
     pygame.draw.ellipse(surf,(30,120,80),(cx-3*s,cy-14*s,6*s,12*s))
     pygame.draw.circle(surf,(20,100,160),(cx,cy-17*s),3*s)
 
-_HIPPO_WALK_FILES = ["animals/hippo/e1.png", "animals/hippo/hh2.png", "animals/hippo/hh3.png"]
-_HIPPO_FED_FILE   = "animals/hippo/hipfed.png"
-_HIPPO_CACHE: dict = {}
+_get_peacock_frames = _make_frame_getter(
+    102,
+    files=["animals/peacock/peacock100.png", "animals/peacock/peacock101.png",
+           "animals/peacock/peacock102.png", "animals/peacock/peacock103.png"],
+    key="white", normalize=True)
+draw_peacock = _make_animal_draw(_get_peacock_frames, ms=280, fed_mode="cycle",
+                                 fallback=_fb_peacock)
 
-def _get_hippo_frames(scale):
-    target_h = max(8, int(120 * scale))
-    if target_h in _HIPPO_CACHE:
-        return _HIPPO_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _HIPPO_WALK_FILES + [_HIPPO_FED_FILE]:
-            img = pygame.image.load(fname).convert_alpha()
-            _key_white(img)
-            img = _autocrop(img)
-            h = img.get_height()
-            if h > 0:
-                tw = max(1, int(img.get_width() * target_h / h))
-                img = pygame.transform.smoothscale(img, (tw, target_h))
-            frames.append(img)
-        _HIPPO_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _HIPPO_CACHE[target_h] = []
-        return []
-
-def draw_hippo(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_hippo_frames(scale)
-    if frames:
-        n_walk = len(frames) - 1
-        if fed:
-            img = frames[-1]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 200) % n_walk
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
-        return
+def _fb_hippo(surf, cx, cy, scale, fed):
     s = _s(scale)
     COL,D=(120,100,140),(90,75,110)
     pygame.draw.ellipse(surf,COL,(cx-8*s,cy-12*s,16*s,10*s))
@@ -1189,129 +713,43 @@ def draw_hippo(surf, cx, cy, scale=1.0, fed=False):
     if fed:
         pygame.draw.lines(surf,(60,220,60),False,[(cx-2*s,cy-30*s),(cx,cy-27*s),(cx+4*s,cy-33*s)],2)
 
-_KANG_CACHE: dict = {}
-_KANG_WALK_FILES = ["animals/kangaroo/kanga001.png", "animals/kangaroo/kanga002.png"]
-_KANG_FED_FILE   = "animals/kangaroo/kanga-fed.png"
+_get_hippo_frames = _make_frame_getter(
+    120, files=["animals/hippo/e1.png", "animals/hippo/hh2.png", "animals/hippo/hh3.png"],
+    fed_file="animals/hippo/hipfed.png", key="white", autocrop=True, fed_with_walk=True)
+draw_hippo = _make_animal_draw(_get_hippo_frames, ms=200, fallback=_fb_hippo)
 
-def _get_kang_frames(scale):
-    target_h = max(8, int(150 * scale))
-    if target_h in _KANG_CACHE:
-        return _KANG_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _KANG_WALK_FILES:
-            img = pygame.image.load(fname).convert_alpha()
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        frames = _normalize_horizontal(frames)
-        fed_img = pygame.image.load(_KANG_FED_FILE).convert_alpha()
-        tw = max(1, int(fed_img.get_width() * target_h / fed_img.get_height()))
-        frames.append(pygame.transform.smoothscale(fed_img, (tw, target_h)))
-        _KANG_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _KANG_CACHE[target_h] = []
-        return []
-
-def draw_kangaroo(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_kang_frames(scale)
-    if frames:
-        if fed and len(frames) >= 3:
-            img = frames[2]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 300) % 2
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
-        return
+def _fb_kangaroo(surf, cx, cy, scale, fed):
     s = _s(scale)
     pygame.draw.ellipse(surf,(160,100,50),(cx-4*s,cy-14*s,8*s,10*s))
     pygame.draw.circle(surf,(160,100,50),(cx,cy-18*s),4*s)
 
-_FLAM_CACHE: dict = {}
-_FLAM_WALK_FILES = ["animals/flamingo/flam3.png", "animals/flamingo/flam4.png", "animals/flamingo/flam2.png"]
-_FLAM_FED_FILE   = "animals/flamingo/flam.png"
+_get_kang_frames = _make_frame_getter(
+    150, files=["animals/kangaroo/kanga001.png", "animals/kangaroo/kanga002.png"],
+    fed_file="animals/kangaroo/kanga-fed.png", normalize=True)
+draw_kangaroo = _make_animal_draw(_get_kang_frames, ms=300, fallback=_fb_kangaroo)
 
-def _get_flam_frames(scale):
-    target_h = max(8, int(240 * scale))
-    if target_h in _FLAM_CACHE:
-        return _FLAM_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _FLAM_WALK_FILES:
-            img = pygame.image.load(fname).convert_alpha()
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        frames = _normalize_horizontal(frames)
-        fed_img = pygame.image.load(_FLAM_FED_FILE).convert_alpha()
-        tw = max(1, int(fed_img.get_width() * target_h / fed_img.get_height()))
-        frames.append(pygame.transform.smoothscale(fed_img, (tw, target_h)))
-        _FLAM_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _FLAM_CACHE[target_h] = []
-        return []
-
-def draw_flamingo(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_flam_frames(scale)
-    if frames:
-        if fed and len(frames) >= 4:
-            img = frames[3]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 280) % 3
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
-        return
+def _fb_flamingo(surf, cx, cy, scale, fed):
     s = _s(scale)
     pygame.draw.ellipse(surf,(240,100,150),(cx-3*s,cy-14*s,6*s,10*s))
     pygame.draw.circle(surf,(240,100,150),(cx,cy-18*s),3*s)
 
-_TORT_CACHE: dict = {}
-_TORT_WALK_FILES = ["animals/tortoise/tortoise002.png", "animals/tortoise/tortoise001.png"]
-_TORT_FED_FILE   = "animals/tortoise/tortoise003.png"
+_get_flam_frames = _make_frame_getter(
+    240,
+    files=["animals/flamingo/flam3.png", "animals/flamingo/flam4.png",
+           "animals/flamingo/flam2.png"],
+    fed_file="animals/flamingo/flam.png", normalize=True)
+draw_flamingo = _make_animal_draw(_get_flam_frames, ms=280, fallback=_fb_flamingo)
 
-def _get_tort_frames(scale):
-    target_h     = max(8, int(138 * scale))   # walk: 15% larger
-    fed_target_h = max(8, int(144 * scale))   # fed: 20% larger
-    if target_h in _TORT_CACHE:
-        return _TORT_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _TORT_WALK_FILES:
-            img = pygame.image.load(fname).convert_alpha()
-            _key_white(img)
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            scaled = pygame.transform.smoothscale(img, (tw, target_h))
-            frames.append(pygame.transform.flip(scaled, True, False))
-        frames = _normalize_horizontal(frames)
-        fed_img = pygame.image.load(_TORT_FED_FILE).convert_alpha()
-        _key_white(fed_img)
-        tw = max(1, int(fed_img.get_width() * fed_target_h / fed_img.get_height()))
-        frames.append(pygame.transform.smoothscale(fed_img, (tw, fed_target_h)))
-        _TORT_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _TORT_CACHE[target_h] = []
-        return []
-
-def draw_tortoise(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_tort_frames(scale)
-    if frames:
-        n_walk = len(frames) - 1
-        if fed:
-            img = frames[-1]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 400) % n_walk
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
-        return
+def _fb_tortoise(surf, cx, cy, scale, fed):
     s = _s(scale)
     pygame.draw.ellipse(surf,(80,100,50),(cx-6*s,cy-8*s,12*s,6*s))
     pygame.draw.circle(surf,(60,90,40),(cx-5*s,cy-5*s),2*s)
 
-_HEDGEHOG_CACHE: dict = {}
+_get_tort_frames = _make_frame_getter(
+    138, files=["animals/tortoise/tortoise002.png", "animals/tortoise/tortoise001.png"],
+    fed_file="animals/tortoise/tortoise003.png", key="white", normalize=True,
+    flip=True, fed_h=144)
+draw_tortoise = _make_animal_draw(_get_tort_frames, ms=400, fallback=_fb_tortoise)
 
 _BOWL_IMGS: dict = {}   # "empty" / "full_0".."full_4" → Surface 33×33
 _BOWL_FULL_FILES = ["animals/bowls/bowl-1.png", "animals/bowls/bowl-2.png", "animals/bowls/Bowl-3.png", "animals/bowls/bowl-4.png", "animals/bowls/bowl-5.png"]
@@ -1331,60 +769,42 @@ def _get_bowl_imgs():
                 pass
 
 def _key_black(surf):
-    import numpy as np
-    arr3 = pygame.surfarray.array3d(surf)
-    arr_a = pygame.surfarray.array_alpha(surf)
-    near_black = ((arr3[:,:,0].astype(np.int16) < 15) &
-                  (arr3[:,:,1].astype(np.int16) < 15) &
-                  (arr3[:,:,2].astype(np.int16) < 15))
-    arr_a[near_black] = 0
-    pa = pygame.surfarray.pixels_alpha(surf)
-    pa[:] = arr_a
-    del pa
+    if not _HAS_NUMPY:
+        surf.set_colorkey((0, 0, 0), pygame.RLEACCEL)
+        return
+    try:
+        import numpy as np
+        arr3 = pygame.surfarray.array3d(surf)
+        arr_a = pygame.surfarray.array_alpha(surf)
+        near_black = ((arr3[:,:,0].astype(np.int16) < 15) &
+                      (arr3[:,:,1].astype(np.int16) < 15) &
+                      (arr3[:,:,2].astype(np.int16) < 15))
+        arr_a[near_black] = 0
+        pa = pygame.surfarray.pixels_alpha(surf)
+        pa[:] = arr_a
+        del pa
+    except Exception:
+        surf.set_colorkey((0, 0, 0), pygame.RLEACCEL)
 
 def _key_white(surf):
-    import numpy as np
-    arr3 = pygame.surfarray.array3d(surf)
-    arr_a = pygame.surfarray.array_alpha(surf)
-    near_white = ((arr3[:,:,0].astype(np.int16) > 240) &
-                  (arr3[:,:,1].astype(np.int16) > 240) &
-                  (arr3[:,:,2].astype(np.int16) > 240))
-    arr_a[near_white] = 0
-    pa = pygame.surfarray.pixels_alpha(surf)
-    pa[:] = arr_a
-    del pa
-
-_HEDGEHOG_WALK_FILES = ["animals/hedgehog/hed1.png", "animals/hedgehog/hed2.png", "animals/hedgehog/hed3.png"]
-
-def _get_hedgehog_frames(scale):
-    target_h = max(8, int(114 * scale))
-    if target_h in _HEDGEHOG_CACHE:
-        return _HEDGEHOG_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _HEDGEHOG_WALK_FILES:
-            img = pygame.image.load(fname).convert_alpha()
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        frames = _normalize_horizontal(frames)
-        _HEDGEHOG_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _HEDGEHOG_CACHE[target_h] = []
-        return []
-
-def draw_hedgehog(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_hedgehog_frames(scale)
-    if frames:
-        if fed:
-            img = frames[-1]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 250) % len(frames)
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
+    if not _HAS_NUMPY:
+        surf.set_colorkey((255, 255, 255), pygame.RLEACCEL)
         return
-    # fallback procedural
+    try:
+        import numpy as np
+        arr3 = pygame.surfarray.array3d(surf)
+        arr_a = pygame.surfarray.array_alpha(surf)
+        near_white = ((arr3[:,:,0].astype(np.int16) > 240) &
+                      (arr3[:,:,1].astype(np.int16) > 240) &
+                      (arr3[:,:,2].astype(np.int16) > 240))
+        arr_a[near_white] = 0
+        pa = pygame.surfarray.pixels_alpha(surf)
+        pa[:] = arr_a
+        del pa
+    except Exception:
+        surf.set_colorkey((255, 255, 255), pygame.RLEACCEL)
+
+def _fb_hedgehog(surf, cx, cy, scale, fed):
     s = _s(scale)
     SPINE,FUR,FACE=(80,60,30),(160,120,80),(220,180,140)
     for ang in range(0,200,18):
@@ -1395,273 +815,76 @@ def draw_hedgehog(surf, cx, cy, scale=1.0, fed=False):
     pygame.draw.circle(surf,(80,40,20),(cx+3*s,cy-11*s),s)
     pygame.draw.circle(surf,(20,10,0),(cx+s,cy-13*s),s)
 
-_MONKEY_CACHE: dict = {}
+_get_hedgehog_frames = _make_frame_getter(
+    114, files=["animals/hedgehog/hed1.png", "animals/hedgehog/hed2.png",
+                "animals/hedgehog/hed3.png"],
+    normalize=True)
+draw_hedgehog = _make_animal_draw(_get_hedgehog_frames, ms=250, fed_mode="cycle",
+                                  fallback=_fb_hedgehog)
 
-def _get_monkey_frames(scale):
-    target_h = max(8, int(120 * scale))
-    if target_h in _MONKEY_CACHE:
-        return _MONKEY_CACHE[target_h]
-    try:
-        raw = pygame.image.load("animals/monkey/monkey_sheet.png")
-        sheet = raw.convert_alpha() if pygame.display.get_surface() else raw
-        full_w = sheet.get_width()
-        fw = full_w // 5
-        y0, content_h = 285, 382   # crop to actual gorilla content rows
-        frames = []
-        for i in range(5):
-            cell = sheet.subsurface((i * fw, y0, fw, content_h))
-            tw = max(1, int(fw * target_h / content_h))
-            frames.append(pygame.transform.smoothscale(cell, (tw, target_h)))
-        frames = _normalize_horizontal(frames)
-        _MONKEY_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _MONKEY_CACHE[target_h] = []
-        return []
+def _fb_monkey(surf, cx, cy, scale, fed):
+    s = _s(scale)
+    DK = (40, 30, 25)
+    pygame.draw.ellipse(surf, DK, (cx-7*s, cy-18*s, 14*s, 12*s))
+    pygame.draw.circle(surf, DK, (cx, cy-22*s), 5*s)
+    if fed:
+        pygame.draw.lines(surf,(60,220,60),False,[(cx-2*s,cy-32*s),(cx,cy-29*s),(cx+4*s,cy-35*s)],2)
 
-def draw_monkey(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_monkey_frames(scale)
-    if frames:
-        n = len(frames)
-        idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 200) % n
-        img = frames[idx % n]
-        w, h = img.get_width(), img.get_height()
-        surf.blit(img, (cx - w // 2, cy - h))
-        if fed:
-            s = _s(scale)
-            pygame.draw.lines(surf, (60,220,60), False,
-                              [(cx-2*s, cy-h-4*s), (cx, cy-h-2*s), (cx+4*s, cy-h-6*s)], 2)
-    else:
-        s = _s(scale)
-        DK = (40, 30, 25)
-        pygame.draw.ellipse(surf, DK, (cx-7*s, cy-18*s, 14*s, 12*s))
-        pygame.draw.circle(surf, DK, (cx, cy-22*s), 5*s)
-        if fed:
-            pygame.draw.lines(surf,(60,220,60),False,[(cx-2*s,cy-32*s),(cx,cy-29*s),(cx+4*s,cy-35*s)],2)
+_get_monkey_frames = _make_frame_getter(
+    120, sheet="animals/monkey/monkey_sheet.png", n_cells=5,
+    sheet_crop=(285, 382), normalize=True)
+draw_monkey = _make_animal_draw(_get_monkey_frames, ms=200, fed_mode="check",
+                                fallback=_fb_monkey)
 
-_LEOPARD_CACHE: dict = {}
-_LEOPARD_FED_FILE = "animals/leopard/leopard-fed.png"
+def _fb_leopard(surf, cx, cy, scale, fed):
+    s = _s(scale)
+    OR, SP = (200, 130, 30), (80, 50, 10)
+    pygame.draw.ellipse(surf, OR, (cx-6*s, cy-12*s, 12*s, 8*s))
+    for i in range(4): pygame.draw.circle(surf, SP, (cx-4*s+i*3*s, cy-10*s), s)
+    pygame.draw.circle(surf, OR, (cx+4*s, cy-16*s), 4*s)
+    if fed:
+        pygame.draw.lines(surf,(60,220,60),False,[(cx-2*s,cy-26*s),(cx,cy-23*s),(cx+4*s,cy-29*s)],2)
 
-def _get_leopard_frames(scale):
-    target_h = max(8, int(120 * scale))
-    if target_h in _LEOPARD_CACHE:
-        return _LEOPARD_CACHE[target_h]
-    try:
-        raw = pygame.image.load("animals/leopard/leopard_sheet.png")
-        sheet = raw.convert_alpha() if pygame.display.get_surface() else raw
-        fw = sheet.get_width() // 3
-        y0, content_h = 247, 482   # crop to actual leopard content rows
-        frames = []
-        for i in range(3):
-            cell = sheet.subsurface((i * fw, y0, fw, content_h))
-            tw = max(1, int(fw * target_h / content_h))
-            frames.append(pygame.transform.smoothscale(cell, (tw, target_h)))
-        fed_raw = pygame.image.load(_LEOPARD_FED_FILE).convert_alpha()
-        fw2, fh2 = fed_raw.get_size()
-        tw2 = max(1, int(fw2 * target_h / fh2))
-        frames.append(pygame.transform.smoothscale(fed_raw, (tw2, target_h)))
-        _LEOPARD_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _LEOPARD_CACHE[target_h] = []
-        return []
+_get_leopard_frames = _make_frame_getter(
+    120, sheet="animals/leopard/leopard_sheet.png", n_cells=3,
+    sheet_crop=(247, 482), fed_file="animals/leopard/leopard-fed.png")
+draw_leopard = _make_animal_draw(_get_leopard_frames, ms=250, dy=4,
+                                 fallback=_fb_leopard)
 
-def draw_leopard(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_leopard_frames(scale)
-    if frames:
-        if fed and len(frames) >= 4:
-            img = frames[-1]
-        else:
-            n = len(frames) - 1 if len(frames) >= 4 else len(frames)
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 250) % max(1, n)
-            img = frames[idx % max(1, n)]
-        w, h = img.get_width(), img.get_height()
-        surf.blit(img, (cx - w // 2, cy - h + 4))
-    else:
-        s = _s(scale)
-        OR, SP = (200, 130, 30), (80, 50, 10)
-        pygame.draw.ellipse(surf, OR, (cx-6*s, cy-12*s, 12*s, 8*s))
-        for i in range(4): pygame.draw.circle(surf, SP, (cx-4*s+i*3*s, cy-10*s), s)
-        pygame.draw.circle(surf, OR, (cx+4*s, cy-16*s), 4*s)
-        if fed:
-            pygame.draw.lines(surf,(60,220,60),False,[(cx-2*s,cy-26*s),(cx,cy-23*s),(cx+4*s,cy-29*s)],2)
+_get_gorilla_frames = _make_frame_getter(
+    120,
+    files=["animals/gorilla/gori01.png", "animals/gorilla/gori04.png",
+           "animals/gorilla/gori02.png"],
+    fed_file="animals/gorilla/gori03.png", key="white", normalize=True)
+draw_gorilla = _make_animal_draw(_get_gorilla_frames, ms=280, dy=5)
 
-_GORILLA_CACHE: dict = {}
-_GORILLA_WALK_FILES = ["animals/gorilla/gori01.png", "animals/gorilla/gori04.png", "animals/gorilla/gori02.png"]
-_GORILLA_FED_FILE   = "animals/gorilla/gori03.png"
+_get_zebra_frames = _make_frame_getter(
+    124, files=["animals/zebra/zebra001.png", "animals/zebra/zebra2.png"],
+    fed_file="animals/zebra/zerba-fed.png", key="white", autocrop=True,
+    fed_with_walk=True)
+draw_zebra = _make_animal_draw(_get_zebra_frames, ms=250)
 
-def _get_gorilla_frames(scale):
-    target_h = max(8, int(120 * scale))
-    if target_h in _GORILLA_CACHE:
-        return _GORILLA_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _GORILLA_WALK_FILES:
-            img = pygame.image.load(fname).convert_alpha()
-            _key_white(img)
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        frames = _normalize_horizontal(frames)
-        fed_img = pygame.image.load(_GORILLA_FED_FILE).convert_alpha()
-        _key_white(fed_img)
-        tw = max(1, int(fed_img.get_width() * target_h / fed_img.get_height()))
-        frames.append(pygame.transform.smoothscale(fed_img, (tw, target_h)))
-        _GORILLA_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _GORILLA_CACHE[target_h] = []
-        return []
+_get_boar_frames = _make_frame_getter(
+    180,
+    files=["animals/boar/boar1.png", "animals/boar/boar2.png",
+           "animals/boar/boar3.png", "animals/boar/boar4.png"],
+    fed_file="animals/boar/boar-fed.png", key="white", autocrop=True,
+    fed_with_walk=True)
+draw_boar = _make_animal_draw(_get_boar_frames, ms=220)
 
-def draw_gorilla(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_gorilla_frames(scale)
-    if frames:
-        n_walk = len(frames) - 1
-        if fed:
-            img = frames[-1]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 280) % n_walk
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h + 5))
+_get_ostrich_frames = _make_frame_getter(
+    156, files=["animals/ostrich/ost3.png", "animals/ostrich/ost2.png",
+                "animals/ostrich/ost1.png"],
+    fed_file="animals/ostrich/ostrich-fed.png", key="white", autocrop=True,
+    fed_with_walk=True)
+draw_ostrich = _make_animal_draw(_get_ostrich_frames, ms=200)
 
-# ── Zebra ──────────────────────────────────────────────────────────────────────
-_ZEBRA_CACHE: dict = {}  # cleared for resize
-_ZEBRA_WALK_FILES = ["animals/zebra/zebra001.png", "animals/zebra/zebra2.png"]
-_ZEBRA_FED_FILE   = "animals/zebra/zerba-fed.png"
-
-def _get_zebra_frames(scale):
-    target_h = max(8, int(124 * scale))
-    if target_h in _ZEBRA_CACHE:
-        return _ZEBRA_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _ZEBRA_WALK_FILES + [_ZEBRA_FED_FILE]:
-            img = pygame.image.load(fname).convert_alpha()
-            _key_white(img)
-            img = _autocrop(img)
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        _ZEBRA_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _ZEBRA_CACHE[target_h] = []
-        return []
-
-def draw_zebra(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_zebra_frames(scale)
-    if frames:
-        n_walk = len(frames) - 1
-        if fed:
-            img = frames[-1]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 250) % n_walk
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
-
-# ── Boar ───────────────────────────────────────────────────────────────────────
-_BOAR_CACHE: dict = {}  # reset when base_h changes
-_BOAR_WALK_FILES = ["animals/boar/boar1.png", "animals/boar/boar2.png", "animals/boar/boar3.png", "animals/boar/boar4.png"]
-_BOAR_FED_FILE   = "animals/boar/boar-fed.png"
-
-_OSTRICH_CACHE: dict = {}
-_OSTRICH_WALK_FILES = ["animals/ostrich/ost3.png", "animals/ostrich/ost2.png", "animals/ostrich/ost1.png"]
-_OSTRICH_FED_FILE   = "animals/ostrich/ostrich-fed.png"
-
-def _get_boar_frames(scale):
-    target_h = max(8, int(180 * scale))
-    if target_h in _BOAR_CACHE:
-        return _BOAR_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _BOAR_WALK_FILES + [_BOAR_FED_FILE]:
-            img = pygame.image.load(fname).convert_alpha()
-            _key_white(img)
-            img = _autocrop(img)
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        _BOAR_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _BOAR_CACHE[target_h] = []
-        return []
-
-def draw_boar(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_boar_frames(scale)
-    if frames:
-        n_walk = len(frames) - 1
-        if fed:
-            img = frames[-1]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 220) % n_walk
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
-
-def _get_ostrich_frames(scale):
-    target_h = max(8, int(156 * scale))
-    if target_h in _OSTRICH_CACHE:
-        return _OSTRICH_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _OSTRICH_WALK_FILES + [_OSTRICH_FED_FILE]:
-            img = pygame.image.load(fname).convert_alpha()
-            _key_white(img)
-            img = _autocrop(img)
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        _OSTRICH_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _OSTRICH_CACHE[target_h] = []
-        return []
-
-def draw_ostrich(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_ostrich_frames(scale)
-    if frames:
-        n_walk = len(frames) - 1
-        if fed:
-            img = frames[-1]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 200) % n_walk
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
-
-# ── Goat ───────────────────────────────────────────────────────────────────────
-_GOAT_CACHE: dict = {}
-_GOAT_WALK_FILES = ["animals/goat/goat001.png", "animals/goat/goat002.png", "animals/goat/goat003.png"]
-_GOAT_FED_FILE   = "animals/goat/goatfed.png"
-
-def _get_goat_frames(scale):
-    target_h = max(8, int(138 * scale))
-    if target_h in _GOAT_CACHE:
-        return _GOAT_CACHE[target_h]
-    try:
-        frames = []
-        for fname in _GOAT_WALK_FILES + [_GOAT_FED_FILE]:
-            img = pygame.image.load(fname).convert_alpha()
-            _key_white(img)
-            img = _autocrop(img)
-            tw = max(1, int(img.get_width() * target_h / img.get_height()))
-            frames.append(pygame.transform.smoothscale(img, (tw, target_h)))
-        _GOAT_CACHE[target_h] = frames
-        return frames
-    except Exception:
-        _GOAT_CACHE[target_h] = []
-        return []
-
-def draw_goat(surf, cx, cy, scale=1.0, fed=False):
-    frames = _get_goat_frames(scale)
-    if frames:
-        n_walk = len(frames) - 1
-        if fed:
-            img = frames[-1]
-        else:
-            idx = _ANIMAL_FRAME_OVERRIDE if _ANIMAL_FRAME_OVERRIDE is not None else (pygame.time.get_ticks() // 250) % max(1, n_walk)
-            img = frames[idx]
-        w, h = img.get_size()
-        surf.blit(img, (cx - w // 2, cy - h))
+_get_goat_frames = _make_frame_getter(
+    138, files=["animals/goat/goat001.png", "animals/goat/goat002.png",
+                "animals/goat/goat003.png"],
+    fed_file="animals/goat/goatfed.png", key="white", autocrop=True,
+    fed_with_walk=True)
+draw_goat = _make_animal_draw(_get_goat_frames, ms=250)
 
 # Map animal_id → (draw_fn, sound_key, display_name, body_color)
 ANIMAL_INFO = {
@@ -1747,7 +970,20 @@ def _draw_bg_safari(surf, off_x, tick):
         pygame.draw.ellipse(surf,(240,245,255),(cx2,40,90,28))
         pygame.draw.ellipse(surf,(240,245,255),(cx2+20,30,60,28))
 
-BG_FNS = {"savannah": _draw_bg_savannah, "jungle": _draw_bg_jungle, "safari": _draw_bg_safari}
+def _draw_bg_desert(surf, off_x, tick):
+    """Procedural desert fallback — dunes, sun, cacti silhouettes."""
+    surf.fill((250, 214, 130))
+    pygame.draw.rect(surf, (236, 190, 105), (0, SCREEN_H//2, SCREEN_W, SCREEN_H//2))
+    pygame.draw.circle(surf, (255, 245, 170), (SCREEN_W-80, 70), 34)
+    for dx, dy, dr, col in [(-60+off_x % 520, SCREEN_H//2+26, 150, (226, 176, 92)),
+                            (240+off_x % 520, SCREEN_H//2+14, 100, (214, 164, 84))]:
+        pygame.draw.ellipse(surf, col, (dx-dr, dy-dr//2, dr*2, dr))
+    for tx in range(off_x % 260, SCREEN_W+260, 260):
+        pygame.draw.rect(surf, (120, 150, 90), (tx-4, SCREEN_H//2-36, 8, 36), border_radius=3)
+        pygame.draw.rect(surf, (120, 150, 90), (tx-14, SCREEN_H//2-26, 6, 14), border_radius=3)
+
+BG_FNS = {"savannah": _draw_bg_savannah, "jungle": _draw_bg_jungle,
+          "safari": _draw_bg_safari, "desert": _draw_bg_desert}
 
 # ─── Level 1 image background ─────────────────────────────────────────────────
 _BG_L1_IMG = None
@@ -1802,6 +1038,34 @@ def _draw_bg_level2(surf, parallax_x: int, ground_y: int = SCREEN_H):
     surf.blit(_BG_L2_IMG, (x, blit_y))
     if x + iw < SCREEN_W:
         surf.blit(_BG_L2_IMG, (x + iw, blit_y))
+
+_BG_DESERT_IMG = None
+_BG_DESERT_SKY = (250, 214, 130)
+
+def _draw_bg_desert_img(surf, parallax_x: int, ground_y: int = SCREEN_H):
+    global _BG_DESERT_IMG, _BG_DESERT_SKY
+    if _BG_DESERT_IMG is None:
+        try:
+            raw = pygame.image.load("animals/misc/desert.png").convert()
+            rw, rh = raw.get_size()
+            th = _BG_SCALE_H
+            _BG_DESERT_IMG = pygame.transform.smoothscale(raw, (max(1, int(rw * th / rh)), th))
+            px = raw.get_at((rw // 2, 4))
+            _BG_DESERT_SKY = (px.r, px.g, px.b)
+        except Exception:
+            _BG_DESERT_IMG = False
+    if not _BG_DESERT_IMG:
+        _draw_bg_desert(surf, parallax_x % SCREEN_W, 0)
+        return
+    iw = _BG_DESERT_IMG.get_width()
+    ih = _BG_DESERT_IMG.get_height()
+    blit_y = ground_y - ih
+    if blit_y > 0:
+        surf.fill(_BG_DESERT_SKY, (0, 0, SCREEN_W, blit_y))
+    x = -(parallax_x % iw)
+    surf.blit(_BG_DESERT_IMG, (x, blit_y))
+    if x + iw < SCREEN_W:
+        surf.blit(_BG_DESERT_IMG, (x + iw, blit_y))
 
 _GROUND_IMG = None
 _GROUND_IMG_GRASS_Y = 0  # grass row in the scaled image
@@ -2019,6 +1283,22 @@ def draw_hazard(surf, rect, htype, cam_x, tick):
     elif htype == "pit":
         pygame.draw.rect(surf, C['pit'], r)
         pygame.draw.rect(surf,(60,40,20),(r.x,r.y,r.w,4))
+    elif htype == "quicksand":
+        sand, dark = (172, 138, 82), (128, 98, 56)
+        pygame.draw.rect(surf, sand, r, border_radius=8)
+        pygame.draw.rect(surf, dark, r, 2, border_radius=8)
+        # slow drifting swirls
+        for i in range(3):
+            wy = r.y + 8 + i * 9
+            ox = int(5 * math.sin(tick * 0.03 + i * 2.1))
+            pygame.draw.line(surf, dark, (r.x + 14 + ox, wy), (r.x + r.w - 14 + ox, wy), 2)
+        # popping bubbles
+        for i in range(4):
+            bx = r.x + 20 + (i * 47) % (r.w - 40)
+            phase = (tick * 0.04 + i * 1.7) % 2.0
+            if phase < 1.0:
+                pygame.draw.circle(surf, dark, (bx, r.y + 10 + (i * 13) % 14),
+                                   max(1, int(3 * phase)), 1)
 
 _GRASS_STRIP_CACHE = {}   # key "img" → Surface, "bottom_y" → int
 
@@ -2026,22 +1306,33 @@ def _get_grass_strip():
     if "img" not in _GRASS_STRIP_CACHE:
         try:
             raw = pygame.image.load("animals/platforms/grass.png").convert_alpha()
-            # key out near-black background
-            import numpy as np
-            arr3 = pygame.surfarray.array3d(raw)
-            arr_a = pygame.surfarray.array_alpha(raw)
-            dark = (arr3[:,:,0].astype(np.int16) + arr3[:,:,1].astype(np.int16) + arr3[:,:,2].astype(np.int16)) < 30
-            arr_a[dark] = 0
-            pygame.surfarray.blit_array(raw, arr3)
-            pa = pygame.surfarray.pixels_alpha(raw)
-            pa[:] = arr_a
-            del pa
+            if _HAS_NUMPY:
+                import numpy as np
+                arr3 = pygame.surfarray.array3d(raw)
+                arr_a = pygame.surfarray.array_alpha(raw)
+                dark = (arr3[:,:,0].astype(np.int16) + arr3[:,:,1].astype(np.int16) + arr3[:,:,2].astype(np.int16)) < 30
+                arr_a[dark] = 0
+                pygame.surfarray.blit_array(raw, arr3)
+                pa = pygame.surfarray.pixels_alpha(raw)
+                pa[:] = arr_a
+                del pa
+            else:
+                raw.set_colorkey((0, 0, 0), pygame.RLEACCEL)
             _GRASS_STRIP_CACHE["img"] = raw
         except Exception:
             _GRASS_STRIP_CACHE["img"] = None
     return _GRASS_STRIP_CACHE.get("img")
 
 def draw_ground_strip(surf, cam_x, ground_y, world_w, theme):
+    if theme == "desert":
+        # sand fill with a sun-baked crust line on top
+        pygame.draw.rect(surf, (222, 188, 122), (0, ground_y, SCREEN_W, SCREEN_H - ground_y))
+        pygame.draw.rect(surf, (198, 162, 96), (0, ground_y, SCREEN_W, 8))
+        # scattered pebbles, anchored to world coords so they scroll
+        for px in range(int(cam_x) // 90 * 90, int(cam_x) + SCREEN_W + 90, 90):
+            sx = px - int(cam_x)
+            pygame.draw.circle(surf, (200, 168, 104), (sx + (px // 90 * 37) % 60, ground_y + 30 + (px // 90 * 23) % 70), 3)
+        return
     # dirt fill below grass (grass bottom = ground_y + 10)
     grass_bottom = ground_y + 10
     pygame.draw.rect(surf, C['dirt'], (0, grass_bottom, SCREEN_W, SCREEN_H - grass_bottom))
@@ -2190,31 +1481,71 @@ def _load_nick_assets():
         return
     if _NICKNAME_SIGN_IMG is None:
         try:
-            _NICKNAME_SIGN_IMG = pygame.image.load("animals/misc/nickname.png").convert_alpha()
+            raw = pygame.image.load("animals/misc/nickname.png").convert_alpha()
+            # Crop the large transparent margins (content bbox of the 1536×1024 art)
+            _NICKNAME_SIGN_IMG = raw.subsurface((59, 261, 1391, 474)).copy()
         except Exception:
             pass
     if not _EMOJI_CELLS:
         try:
-            raw = pygame.image.load("animals/misc/emojis.png")
+            raw = pygame.image.load("animals/misc/emojis.png").convert_alpha()
             rw, rh = raw.get_size()
             cw, ch = rw // 5, rh // 2
+            # Remove white background ONLY if the sheet has no real transparency —
+            # otherwise we'd punch holes in white fur (panda, wolf, koala).
+            has_alpha = pygame.mask.from_surface(raw, 10).count() < rw * rh
+            if not has_alpha:
+                if _HAS_NUMPY:
+                    try:
+                        arr = pygame.surfarray.pixels3d(raw)
+                        alp = pygame.surfarray.pixels_alpha(raw)
+                        white = (arr[:,:,0] > 230) & (arr[:,:,1] > 230) & (arr[:,:,2] > 230)
+                        alp[white] = 0
+                        del arr, alp
+                    except Exception:
+                        raw.set_colorkey((255, 255, 255))
+                else:
+                    raw.set_colorkey((255, 255, 255))
+            # Slice by CONTENT, not by grid: the faces aren't grid-aligned, so a
+            # fixed 5-column slice clips some of them. Find the 5 content runs
+            # (columns with visible pixels) per row instead.
+            def _row_runs(row):
+                if not _HAS_NUMPY:
+                    return [(col * cw, (col + 1) * cw) for col in range(5)]
+                try:
+                    import numpy as np
+                    band = pygame.surfarray.array_alpha(
+                        raw.subsurface((0, row * ch, rw, ch)))
+                    occ = (band > 10).any(axis=1)
+                    runs, start = [], None
+                    for x in range(rw):
+                        if occ[x] and start is None:
+                            start = x
+                        elif not occ[x] and start is not None:
+                            runs.append((start, x)); start = None
+                    if start is not None:
+                        runs.append((start, rw))
+                    runs = sorted(runs, key=lambda r: r[1] - r[0], reverse=True)[:5]
+                    runs.sort()
+                    if len(runs) == 5:
+                        return runs
+                except Exception:
+                    pass
+                return [(col * cw, (col + 1) * cw) for col in range(5)]
+
             for row in range(2):
-                for col in range(5):
-                    cell = raw.subsurface(pygame.Rect(col * cw, row * ch, cw, ch)).copy()
-                    scaled = pygame.transform.smoothscale(cell, (90, 90))
-                    final = scaled.convert_alpha()
-                    # Remove white background
-                    if _HAS_NUMPY:
-                        try:
-                            arr = pygame.surfarray.pixels3d(final)
-                            alp = pygame.surfarray.pixels_alpha(final)
-                            white = (arr[:,:,0] > 230) & (arr[:,:,1] > 230) & (arr[:,:,2] > 230)
-                            alp[white] = 0
-                            del arr, alp
-                        except Exception:
-                            final.set_colorkey((255, 255, 255))
-                    else:
-                        final.set_colorkey((255, 255, 255))
+                for x0, x1 in _row_runs(row):
+                    cell = raw.subsurface(
+                        pygame.Rect(x0, row * ch, x1 - x0, ch)).copy()
+                    cell = _autocrop(cell)   # trim vertical padding too
+                    # Fit into a 90×90 square, centred, aspect preserved
+                    bw, bh = cell.get_size()
+                    f = 90 / max(bw, bh, 1)
+                    scaled = pygame.transform.smoothscale(
+                        cell, (max(1, int(bw * f)), max(1, int(bh * f))))
+                    final = pygame.Surface((90, 90), pygame.SRCALPHA)
+                    final.blit(scaled, ((90 - scaled.get_width()) // 2,
+                                        (90 - scaled.get_height()) // 2))
                     _EMOJI_CELLS.append(final)
         except Exception:
             pass
@@ -2284,6 +1615,7 @@ class Player:
         self.current_feeder = None
         self._needs_respawn = False
         self.speed_boost_timer = 0
+        self.hazard_slow = 1.0     # <1.0 while wading through a river/quicksand
         self._super_jumped = False
         self.w, self.h = 28, 42
         self._jump_launch_timer = 0
@@ -2294,10 +1626,12 @@ class Player:
         return pygame.Rect(int(self.x)-self.w//2, int(self.y)-self.h, self.w, self.h)
 
     def vel_x(self, base_speed=PLAYER_SPEED):
-        spd = base_speed * (2.0 if self.speed_boost_timer > 0 else 1.0)
+        spd = base_speed * (2.0 if self.speed_boost_timer > 0 else 1.0) * self.hazard_slow
         return spd if self.state in (self.RUNNING, self.JUMPING) else 0.0
 
     def jump(self):
+        if self.hazard_slow < 1.0:
+            return  # stuck in water/quicksand — must wade out, no jumping
         if self.on_ground and self.state not in (self.FEEDING, self.DEAD):
             self.vel_y = JUMP_VEL
             self.state = self.JUMPING
@@ -2565,7 +1899,65 @@ LEVELS = [
         ],
         "exit_x": 5700,
     },
+    # ── Level 4: Desert Dunes ──────────────────────────────────────────────
+    {
+        "name": "Desert Dunes", "theme": "desert",
+        "world_w": 6200, "ground_y": GROUND_Y, "spawn_x": 60,
+        "platforms": [
+            _p(300,  620, 100, 18, "rock"),
+            _p(560,  570, 100, 18, "dirt"),
+            _p(830,  520, 100, 18, "rock"),
+            _p(1120, 570, 110, 18, "dirt"),
+            _p(1420, 620, 110, 18, "rock"),
+            _p(1900, 570, 110, 18, "dirt"),
+            _p(2200, 520, 100, 18, "rock"),
+            _p(2500, 570, 110, 18, "dirt"),
+            _p(2820, 620, 110, 18, "rock"),
+            _p(3150, 570, 100, 18, "dirt"),
+            _p(3480, 520, 110, 18, "rock"),
+            _p(3820, 570, 110, 18, "dirt"),
+            _p(4160, 620, 110, 18, "rock"),
+            _p(4500, 570, 100, 18, "dirt"),
+            _p(4840, 520, 110, 18, "rock"),
+            _p(5180, 570, 110, 18, "dirt"),
+            _p(5520, 620, 110, 18, "rock"),
+        ],
+        "hazards": [],
+        "feeders": [
+            _f(360,  620, "lion"),
+            _f(1180, 570, "goat"),
+            _f(1700, GROUND_Y, "tortoise"),
+            _f(2560, 570, "ostrich"),
+            _f(3540, 520, "hedgehog"),
+            _f(4560, 570, "zebra"),
+            _f(5580, 620, "boar"),
+        ],
+        "coins": [
+            _c(150,  490), _c(430,  430), _c(700,  380), _c(980,  430),
+            _c(1280, 380), _c(1650, 490), _c(2060, 380), _c(2360, 330),
+            _c(2680, 380), _c(3000, 490), _c(3320, 380), _c(3660, 330),
+            _c(4000, 380), _c(4330, 490), _c(4670, 330), _c(5020, 380),
+            _c(5360, 490),
+        ],
+        "exit_x": 6100,
+    },
 ]
+
+# ─── Difficulty stages ────────────────────────────────────────────────────────
+# The game is a single 99-second stage chosen by difficulty. Each difficulty
+# reuses one themed world (LEVELS index) for its art/layout, scaled by run speed
+# and hazard density. Harder = faster + more/wider hazards.
+DIFFICULTIES = [
+    {"key": "easy",       "name": "EASY",       "level_idx": 0, "subtitle": "The Savannah",
+     "speed": 3.4, "hz_density": 0.20, "hz_wide": 0,  "color": ( 90, 200, 90)},
+    {"key": "medium",     "name": "MEDIUM",     "level_idx": 1, "subtitle": "The Jungle",
+     "speed": 4.6, "hz_density": 0.42, "hz_wide": 0,  "color": (240, 200, 60)},
+    {"key": "hard",       "name": "HARD",       "level_idx": 2, "subtitle": "The Safari",
+     "speed": 6.0, "hz_density": 0.64, "hz_wide": 24, "color": (240, 130, 50)},
+    {"key": "impossible", "name": "IMPOSSIBLE", "level_idx": 3, "subtitle": "The Desert",
+     "speed": 7.4, "hz_density": 0.88, "hz_wide": 50, "color": (198, 92, 255)},
+]
+DIFF_BY_KEY = {d["key"]: d for d in DIFFICULTIES}
 
 # ─── HUD font wrapper ──────────────────────────────────────────────────────────
 def _pixel_text(surf, text, x, y, size, color, font_cache={}, right=False, center=False):
@@ -2580,36 +1972,87 @@ def _pixel_text(surf, text, x, y, size, color, font_cache={}, right=False, cente
         x -= img.get_width() // 2
     surf.blit(img, (x, y))
 
-def draw_heart(surf, cx, cy, filled):
-    col = C['heart_on'] if filled else C['heart_off']
-    pygame.draw.circle(surf, col, (cx-5, cy-2), 6)
-    pygame.draw.circle(surf, col, (cx+5, cy-2), 6)
-    pygame.draw.polygon(surf, col, [(cx-12,cy-2),(cx+12,cy-2),(cx,cy+10)])
+def _name_text(surf, text, x, y, size, color, right=False, center=False, font_cache={}):
+    """Player-name text: falls back to a Hebrew-capable font and reverses RTL
+    strings so kids' Hebrew names render readably (pygame has no BiDi)."""
+    if any('֐' <= ch <= 'ת' for ch in text):
+        key = ("heb", size)
+        if key not in font_cache:
+            font_cache[key] = pygame.font.SysFont(
+                "arialhebrew,arial,dejavusans", size, bold=True)
+        img = font_cache[key].render(text[::-1], True, color)
+        if right:
+            x -= img.get_width()
+        elif center:
+            x -= img.get_width() // 2
+        surf.blit(img, (x, y))
+    else:
+        _pixel_text(surf, text, x, y, size, color, right=right, center=center)
 
-# ─── Leaderboard (local file) ─────────────────────────────────────────────────
+# ─── Leaderboard (per-difficulty, all-time + today, local file) ───────────────
+# Each difficulty keeps an all-time top-10 and a "today" top-10 that resets at
+# midnight GMT+2. Schema v3:
+#   {version:3, boards:{ <diff>: {"alltime":[…], "daily":{ "<date>":[…] }} }}
 _SCORES_PATH = os.path.expanduser("~/.jungle_game/scores.json")
+_SCORES_VERSION = 3   # bump → older schema is migrated (v2 list) or reset
+_GMT_PLUS_2 = datetime.timezone(datetime.timedelta(hours=2))
+_WEB_SCORES: dict = {}   # in-memory board store for the browser build (no fs)
+
+def _today_str() -> str:
+    """Current calendar date in GMT+2 (the daily-reset boundary)."""
+    return datetime.datetime.now(_GMT_PLUS_2).date().isoformat()
+
+def _empty_scores() -> dict:
+    return {"version": _SCORES_VERSION,
+            "boards": {d["key"]: {"alltime": [], "daily": {}} for d in DIFFICULTIES}}
 
 def _load_scores() -> dict:
+    """Return the v3 scores dict, migrating older schemas where possible."""
     if _IS_WEB:
-        return {"alltime": [], "daily": {}}
-    try:
-        with open(_SCORES_PATH) as f:
-            return json.load(f)
-    except Exception:
-        return {"alltime": [], "daily": {}}
+        data = _WEB_SCORES if _WEB_SCORES else {}
+    else:
+        try:
+            with open(_SCORES_PATH) as f:
+                data = json.load(f)
+        except Exception:
+            data = {}
+    if not isinstance(data, dict) or "boards" not in data:
+        return _empty_scores()
+    out = _empty_scores()
+    for d in DIFFICULTIES:
+        b = data["boards"].get(d["key"])
+        if isinstance(b, list):                      # v2: flat all-time list
+            out["boards"][d["key"]] = {"alltime": b, "daily": {}}
+        elif isinstance(b, dict):
+            out["boards"][d["key"]] = {
+                "alltime": b.get("alltime", []),
+                "daily": b.get("daily", {}) if isinstance(b.get("daily"), dict) else {},
+            }
+    return out
 
-def _save_score(name: str, emoji_idx: int, score: int):
-    """Append to all-time and today's daily leaderboard, keep top 10 each."""
-    today = datetime.date.today().isoformat()
+def _board_alltime(difficulty_key: str) -> list:
+    return _load_scores()["boards"][difficulty_key]["alltime"]
+
+def _board_today(difficulty_key: str) -> list:
+    daily = _load_scores()["boards"][difficulty_key]["daily"]
+    return daily.get(_today_str(), [])
+
+def _save_score(difficulty_key: str, name: str, emoji_idx: int, score: int):
+    """Record a score into both the all-time and today boards (top 10 each).
+    Only today's daily bucket is kept — older days are pruned on save, which is
+    what makes the today board 'reset' at the GMT+2 date boundary."""
+    today = _today_str()
     entry = {"name": name, "emoji": emoji_idx, "score": score, "date": today}
-    if _IS_WEB:
-        return  # no local file system in browser
     data = _load_scores()
-    data.setdefault("alltime", []).append(entry)
-    data["alltime"] = sorted(data["alltime"], key=lambda e: e["score"], reverse=True)[:10]
-    data.setdefault("daily", {})[today] = sorted(
-        data["daily"].get(today, []) + [entry],
-        key=lambda e: e["score"], reverse=True)[:10]
+    board = data["boards"][difficulty_key]
+    board["alltime"] = sorted(board["alltime"] + [entry],
+                              key=lambda e: e["score"], reverse=True)[:10]
+    board["daily"] = {today: sorted(board["daily"].get(today, []) + [entry],
+                                    key=lambda e: e["score"], reverse=True)[:10]}
+    if _IS_WEB:
+        global _WEB_SCORES
+        _WEB_SCORES = data
+        return
     try:
         os.makedirs(os.path.dirname(_SCORES_PATH), exist_ok=True)
         with open(_SCORES_PATH, "w") as f:
@@ -2619,8 +2062,8 @@ def _save_score(name: str, emoji_idx: int, score: int):
 
 # ─── Game ─────────────────────────────────────────────────────────────────────
 class Game:
-    MENU, PLAYING, LEVEL_DONE, GAME_OVER, VICTORY, SETTINGS, INTRO, RESULTS = \
-        "menu","play","lvldone","over","win","settings","intro","results"
+    MENU, DIFFSELECT, PLAYING, SETTINGS, INTRO, RESULTS, HIGHSCORES = \
+        "menu","diffselect","play","settings","intro","results","highscores"
 
     def __init__(self):
         self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
@@ -2635,6 +2078,7 @@ class Game:
         self.tick = 0
         self._next_shine_tick = 180
         self.lives = 3
+        self.shake = 0
         self.score = 0
         self.level_idx = 0
         self.fed_total = 0
@@ -2653,14 +2097,20 @@ class Game:
         self._result_name    = ""          # typed name for highscore submission
         self._result_emoji   = random.randint(0, 9)
         self._result_submitted = False
-        self._lb_alltime: list = []        # [{"name","emoji","score","date"}, ...]
-        self._lb_daily: list   = []
+        self._result_score   = 0
+        self._result_diff    = DIFFICULTIES[0]["key"]   # which board to save into
+        self._result_rank    = None                     # index of saved entry
+        self._hs_tab         = 0                         # selected difficulty in highscores view
+        self._hs_scope       = "today"                   # "today" | "alltime" toggle
+
+        # Current difficulty stage (default until the player picks one)
+        self.difficulty = DIFFICULTIES[0]
 
         # Always start at MENU
         self.state = self.MENU
         self._prev_state = self.MENU
 
-        self._load_level(0)
+        self._load_level(self.difficulty["level_idx"])
 
     def _play_level_music(self, idx):
         if self.music_muted:
@@ -2722,12 +2172,15 @@ class Game:
         if len(self.feeders) < _TARGET_N:
             _extra = _TARGET_N - len(self.feeders)
             _last_x = max((f.x for f in self.feeders), default=200.0)
+            _hz_chance = self.difficulty["hz_density"]
             for _i in range(_extra):
                 _x = _last_x + _STEP * (_i + 1)
                 _y = 610.0 if _i % 2 == 0 else 570.0
                 self.platforms.append(pygame.Rect(int(_x) - 130, int(_y), 260, 18))
                 self.pstyles.append(["dirt", "rock", "log"][_i % 3])
                 self.feeders.append(FeedingStation(_x, _y, "?"))
+                if random.random() < _hz_chance:
+                    self._add_hazard(_x + 450, self._hazard_type())
             _new_ww = max(ld["world_w"], int(_last_x + _STEP * _extra) + 700)
             ld["world_w"] = _new_ww
             ld["exit_x"] = _new_ww - 400
@@ -2826,15 +2279,18 @@ class Game:
                 self.platforms.append(pygame.Rect(_fpx, _fpy, _fpw, _fph))
                 self.pstyles.append(_fps)
 
+        self._place_ground_hazards()
+
         self.coins     = [Coin(c[0], c[1]) for c in ld["coins"]]
         self._next_shine_tick = self.tick + random.randint(180, 420)
         self.fed_here  = 0
         self.consecutive_feeds = 0
         self.max_streak = 0
         self.bonus_messages = []      # [(text, frames_left, color), ...]
-        self.level_timer = 120 * 60   # 2 minutes at 60 fps
+        self.popups = []              # world-space floats: [x, y, text, frames, color]
+        self.level_timer = 99 * 60    # 99 seconds at 60 fps
         self.rocket_coins = []        # list of [x, y, collected]
-        self._rc_spawn_times = [90 * 60, 60 * 60, 30 * 60]  # level_timer values at which to spawn
+        self._rc_spawn_times = [75 * 60, 50 * 60, 25 * 60]  # level_timer values at which to spawn
         self._rc_spawned = [False, False, False]
         self._boost_t = 0.0       # 0 = normal, 1 = full boost (drives smooth transition)
         self._boost_flash = 0     # frames of white flash remaining
@@ -2842,21 +2298,70 @@ class Game:
         self.fast_food_timer = 0
         self._ff_t = 0.0          # smooth pink fade 0→1
         self.burger_coins = []    # [x, y, collected]
-        self._bc_spawn_times = [30 * 60, random.randint(55, 75) * 60]
+        self._bc_spawn_times = [25 * 60, random.randint(45, 65) * 60]
         self._bc_spawned = [False, False]
         self.time_coins = []      # [x, y, collected]
-        self._tc_spawn_time = random.randint(10, 40) * 60
+        self._tc_spawn_time = random.randint(12, 40) * 60
         self._tc_spawned = False
         self._time_up_exit_set = False
-        _speed_by_level = [3.2, 4.2, 5.5]
-        self.level_speed = _speed_by_level[min(idx, len(_speed_by_level)-1)]
+        self.lives = 3            # hearts refill at the start of every level
+        self.shake = 0
+        self._wade_type = None    # hazard the player is currently standing in
+        if getattr(self, '_danger_on', False) and self.sounds.get("danger"):
+            self.sounds["danger"].stop()
+        self._danger_on = False
+        self.level_speed = self.difficulty["speed"]
         self.last_safe_x = float(ld["spawn_x"])
         self.last_safe_y = float(ld["ground_y"])
         self.exit_sign_x = ld["exit_x"] - 60
-        if self.state != self.MENU:
-            self._play_level_music(idx)
-            self.state = self.INTRO
-            self._intro_timer = 180   # 3 seconds at 60 fps
+        # Note: callers set state (INTRO) and start music — _load_level only builds
+        # the stage so it can also be used to preview level 0 behind the menu.
+
+    def _hazard_type(self):
+        # Deserts are mostly quicksand (oasis rivers do happen); elsewhere mostly rivers
+        q = 0.7 if self.ld["theme"] == "desert" else 0.35
+        return "quicksand" if random.random() < q else "river"
+
+    def _add_hazard(self, cx, htype):
+        """Add a hazard centred on world-x ``cx`` (wider on harder difficulties)."""
+        wide = self.difficulty.get("hz_wide", 0)
+        if htype == "quicksand":
+            w = 285 + wide
+            self.hazards.append(pygame.Rect(int(cx) - w // 2, self.ground_y - 8, w, 32))
+        else:
+            w = 255 + wide
+            self.hazards.append(pygame.Rect(int(cx) - w // 2, self.ground_y - 10, w, 34))
+        self.htypes.append(htype)
+
+    def _place_ground_hazards(self):
+        """Scatter jumpable hazards on open ground, keeping clear margins around
+        the spawn area, platform run-ups/landings and every feeder."""
+        MIN_OPEN = 300
+        zones = [[0.0, 750.0]]
+        for plat in self.platforms:
+            zones.append([plat.left - 200.0, plat.right + 320.0])
+        for f in self.feeders:
+            zones.append([f.x - 400.0, f.x + 380.0])
+        zones.sort()
+        merged = []
+        for z in zones:
+            if merged and z[0] <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], z[1])
+            else:
+                merged.append(z)
+        htype = self._hazard_type()
+        limit = self.ld["world_w"] - 600
+        for i, z in enumerate(merged):
+            a = z[1]
+            b = merged[i + 1][0] if i + 1 < len(merged) else limit
+            b = min(b, limit)
+            if b - a < MIN_OPEN:
+                continue
+            x = a + 60
+            while x + 345 <= b:
+                if random.random() < self.difficulty["hz_density"]:
+                    self._add_hazard(x + 145, htype)
+                x += random.uniform(900, 1400)
 
     def _extend_level(self, n=5):
         import random as _rnd
@@ -2864,12 +2369,16 @@ class Game:
         _last_x = max((f.x for f in self.feeders), default=200.0)
         _all = list(ANIMAL_INFO.keys())
         _tail = [f.animal_id for f in self.feeder_order[-2:]]
+        _hz_chance = self.difficulty["hz_density"]
         new_feeders = []
         for i in range(n):
             _x = _last_x + _STEP * (i + 1)
             _y = 610.0 if i % 2 == 0 else 570.0
             self.platforms.append(pygame.Rect(int(_x) - 130, int(_y), 260, 18))
             self.pstyles.append(["dirt", "rock", "log"][i % 3])
+            # Jumpable hazard midway to the next platform (ground route only)
+            if _rnd.random() < _hz_chance:
+                self._add_hazard(_x + 450, self._hazard_type())
             forbidden = set(_tail[-2:])
             opts = [a for a in _all if a not in forbidden]
             animal = _rnd.choice(opts if opts else _all)
@@ -2881,26 +2390,26 @@ class Game:
         _new_ww = max(self.ld["world_w"], int(_last_x + _STEP * n) + 700)
         self.ld["world_w"] = _new_ww
 
+    def _start_game(self, difficulty_key):
+        """Begin a fresh single-stage game at the chosen difficulty."""
+        self.difficulty = DIFF_BY_KEY[difficulty_key]
+        self.level_idx = self.difficulty["level_idx"]
+        self.score = 0
+        self.fed_total = 0
+        self._used_animals = set()
+        self.menu_music.stop()
+        self._menu_music_playing = False
+        self._load_level(self.level_idx)
+        self._play_level_music(self.level_idx)
+        self.state = self.INTRO
+        self._intro_timer = 180   # 3 seconds at 60 fps
+
+    def _to_menu(self):
+        self._stop_level_music()
+        self.state = self.MENU
+
     def _handle_tap(self):
         p = self.player
-        if self.state == self.MENU:
-            self.menu_music.stop()
-            self._menu_music_playing = False
-            self._play_level_music(self.level_idx)
-            self.state = self.PLAYING
-            return
-        if self.state == self.LEVEL_DONE:
-            if self.level_idx < len(LEVELS)-1:
-                self.level_idx += 1
-                self._load_level(self.level_idx)
-                self.state = self.PLAYING
-            else:
-                self._stop_level_music()
-                self.state = self.VICTORY
-            return
-        if self.state in (self.GAME_OVER, self.VICTORY, self.RESULTS):
-            self._go_to_results()
-            return
         if self.state != self.PLAYING:
             return
         if getattr(self, '_time_up_exit_set', False):
@@ -2912,7 +2421,7 @@ class Game:
             p.vel_y = SUPER_JUMP_VEL
             p._super_jumped = True
             self._play_sfx("jump")
-        elif p.on_ground:
+        elif p.on_ground and p.hazard_slow >= 1.0:
             p._super_jumped = False
             self._last_space_ms = now
             p.jump()
@@ -2935,6 +2444,8 @@ class Game:
                 self.fed_here += 1
                 self.fed_total += 1
                 self.score += 500
+                _fdr = p.current_feeder
+                self.popups.append([_fdr.x, _fdr.y - 130, "+500", 55, (120, 255, 140)])
                 self.consecutive_feeds += 1
                 if self.consecutive_feeds > self.max_streak:
                     self.max_streak = self.consecutive_feeds
@@ -2966,36 +2477,36 @@ class Game:
                _fo[self.current_target_idx].state in (FeedingStation.FED, FeedingStation.MISSED)):
             self.current_target_idx += 1
 
-        # Respawn needed
+        # Respawn (defensive — the player can no longer die, so this is unused)
         if p._needs_respawn:
-            self.lives -= 1
-            if self.lives <= 0:
-                self._stop_level_music()
-                self.state = self.GAME_OVER
-                return
             p.respawn(self.last_safe_x, self.ground_y)
-            self.sounds["die"].play()
             self.cam_x = max(0.0, self.last_safe_x - SCREEN_W * 0.28)
 
-        # Hazard collision
-        if p.state != p.DEAD and p.invinc == 0:
+        # Hazard wading — rivers and quicksand trap the player: no jumping,
+        # heavy slowdown, alarm sound + warning text until they wade out.
+        slow_type = None
+        if p.on_ground:
             pr = p.rect()
-            for i, hr in enumerate(self.hazards):
+            for hr, ht in zip(self.hazards, self.htypes):
                 if pr.colliderect(hr):
-                    p.die()
-                    self._play_sfx("die")
+                    slow_type = ht
                     break
+        p.hazard_slow = {None: 1.0, "river": 0.4, "quicksand": 0.25}[slow_type]
+        self._wade_type = slow_type
+        danger_snd = self.sounds.get("danger")
+        if slow_type and not self.sfx_muted and danger_snd:
+            if not self._danger_on:
+                danger_snd.play(loops=-1)
+                self._danger_on = True
+        elif self._danger_on:
+            if danger_snd:
+                danger_snd.stop()
+            self._danger_on = False
 
         # Track last safe position
         if p.on_ground and p.state != p.DEAD:
-            safe = True
-            pr = p.rect()
-            for hr in self.hazards:
-                if pr.colliderect(hr):
-                    safe = False; break
-            if safe:
-                self.last_safe_x = p.x
-                self.last_safe_y = p.y
+            self.last_safe_x = p.x
+            self.last_safe_y = p.y
 
         # Camera smooth follow — freeze during feeding so player doesn't slide back
         if p.state != p.FEEDING:
@@ -3029,6 +2540,7 @@ class Game:
             if not coin.collected and pr.colliderect(coin.rect()):
                 coin.collected = True
                 self.score += 100
+                self.popups.append([coin.x, coin.y - 24, "+100", 40, (255, 230, 100)])
                 self._play_sfx("coin")
 
         # Countdown timer
@@ -3042,14 +2554,24 @@ class Game:
                 for f in self.feeders:
                     if f.state == FeedingStation.PENDING and f.x > p.x:
                         f.state = FeedingStation.MISSED
+                # Clear hazards ahead — the auto-walk to the exit takes no input
+                _keep = [(hr, ht) for hr, ht in zip(self.hazards, self.htypes)
+                         if hr.right <= p.x]
+                self.hazards = [hr for hr, _ in _keep]
+                self.htypes = [ht for _, ht in _keep]
                 # Exit sign just off the right edge of the screen
                 self.exit_sign_x = p.x + 768   # 4 seconds of running ahead
                 ld["exit_x"] = self.exit_sign_x + 60
 
-        # Level exit — only once timer has expired and player reaches the sign
+        # Stage over — timer expired and the player reached the exit sign
         if self.level_timer == 0 and self._time_up_exit_set and p.x >= ld["exit_x"]:
-            self.state = self.LEVEL_DONE
-            self.transition_timer = 180
+            if self._danger_on and self.sounds.get("danger"):
+                self.sounds["danger"].stop()
+            self._danger_on = False
+            self._stop_level_music()
+            self._result_score = self.score
+            self._result_diff = self.difficulty["key"]
+            self._go_to_results()
 
         # Fast food countdown + transition
         if self.fast_food_timer > 0:
@@ -3081,6 +2603,8 @@ class Game:
                 if p.rect().colliderect(_rr):
                     _rc[2] = True
                     p.speed_boost_timer = 10 * 60
+                    self.popups.append([_rc[0], _rc[1] - 36, "x2 SPEED!", 60, (255, 180, 60)])
+                    self.bonus_messages.append(["ROCKET MODE! RUN x2 FAST", 200, (255, 190, 70)])
                     self._play_sfx("coin")
 
         # Burger coins: spawn 2 coins (Fast Food Mode)
@@ -3093,6 +2617,8 @@ class Game:
                 if p.rect().colliderect(pygame.Rect(int(_bc[0]) - 30, int(_bc[1]) - 30, 60, 60)):
                     _bc[2] = True
                     self.fast_food_timer = 25 * 60
+                    self.popups.append([_bc[0], _bc[1] - 36, "FAST FOOD!", 60, (255, 120, 210)])
+                    self.bonus_messages.append(["FAST FOOD! FEED x4 FAST", 200, (255, 140, 220)])
                     self._play_sfx("coin")
 
         # Time coin: spawn once, adds 25s
@@ -3104,6 +2630,8 @@ class Game:
                 if p.rect().colliderect(pygame.Rect(int(_tc[0]) - 30, int(_tc[1]) - 30, 60, 60)):
                     _tc[2] = True
                     self.level_timer += 25 * 60
+                    self.popups.append([_tc[0], _tc[1] - 36, "+25s", 60, (140, 255, 160)])
+                    self.bonus_messages.append(["TIME BONUS! +25 SECONDS", 200, (150, 255, 170)])
                     self._play_sfx("coin")
 
         # Extend level ahead of player so feeders never run out
@@ -3112,6 +2640,12 @@ class Game:
 
     def _render_world(self):
         surf = self.screen
+        # Death screen shake: jitter the camera for this frame only
+        _cam_restore = None
+        if getattr(self, 'shake', 0) > 0:
+            self.shake -= 1
+            _cam_restore = self.cam_x
+            self.cam_x += random.uniform(-1.0, 1.0) * self.shake * 0.7
         bg_fn = BG_FNS[self.ld["theme"]]
         _parallax = int(self.cam_x * 0.3)
         # Normal background — always drawn first
@@ -3120,6 +2654,8 @@ class Game:
             _draw_clouds_l1(surf, int(self.cam_x * 0.12))
         elif self.level_idx == 1:
             _draw_bg_level2(surf, _parallax, self.ground_y)
+        elif self.ld["theme"] == "desert":
+            _draw_bg_desert_img(surf, _parallax, self.ground_y)
         else:
             bg_fn(surf, _parallax % SCREEN_W, self.tick)
         # Smooth boost transition: fade dark sky + stars in/out
@@ -3143,8 +2679,10 @@ class Game:
         surf.blit(_get_dim_surf(), (0, 0))
         if self.level_idx == 1 and self._boost_t < 0.9:
             _draw_treetops(surf, int(self.cam_x * 0.45))
-        for i,h in enumerate(self.hazards):
-            draw_hazard(surf, h, self.htypes[i], self.cam_x, self.tick)
+        # Grass strip — only for levels that use procedural ground (drawn with
+        # the ground so it never covers hazards or the player)
+        if self.level_idx not in (0, 1) and self.ld["theme"] != "desert":
+            draw_grass_top_layer(surf, self.cam_x, self.ground_y)
         for i,p in enumerate(self.platforms):
             draw_platform(surf, p, self.pstyles[i], self.cam_x)
         for coin in self.coins:
@@ -3189,11 +2727,23 @@ class Game:
         for f in self.feeders:
             if abs(int(f.y) - _py) >= 10:
                 f.draw_bowl(surf, self.cam_x)
+        # Hazards — top layer, second only to the player, so rivers and
+        # quicksand are always clearly visible on every level
+        for i, h in enumerate(self.hazards):
+            draw_hazard(surf, h, self.htypes[i], self.cam_x, self.tick)
         self.player.draw(surf, self.cam_x)
         # Bowls above player only when on the same platform
         for f in self.feeders:
             if abs(int(f.y) - _py) < 10:
                 f.draw_bowl(surf, self.cam_x)
+        # Floating score popups — drift up and fade out
+        self.popups = [[x, y - 0.9, t, fr - 1, c] for x, y, t, fr, c in self.popups if fr > 1]
+        for x, y, text, frames, col in self.popups:
+            sx = int(x - self.cam_x)
+            if -60 < sx < SCREEN_W + 60:
+                fade = min(1.0, frames / 20.0)
+                fc = (int(col[0] * fade), int(col[1] * fade), int(col[2] * fade))
+                _pixel_text(surf, text, sx, int(y), 15, fc, center=True)
         # Exit sign — drawn last so it's always on top
         if not hasattr(self, '_exit_sign_img'):
             try:
@@ -3216,9 +2766,45 @@ class Game:
                 pygame.draw.rect(surf,(240,240,240),(ex-18,self.ground_y-78,36,56),border_radius=3)
                 _pixel_text(surf,"EXIT",ex,self.ground_y-68,13,(40,120,40),center=True)
                 _pixel_text(surf,">>>",ex,self.ground_y-52,13,(40,120,40),center=True)
-        # Grass strip — only for levels that use procedural ground
-        if self.level_idx not in (0, 1):
-            draw_grass_top_layer(surf, self.cam_x, self.ground_y)
+        if _cam_restore is not None:
+            self.cam_x = _cam_restore
+
+    def _draw_mode_badge(self, surf, cx, cy, icon, timer, total, accent):
+        """Radial power-up timer centred on (cx, cy): the coin icon inside a
+        ring that sweeps away clockwise as the mode runs out, seconds below."""
+        r = 25
+        secs = timer // 60 + 1
+        frac = max(0.0, min(1.0, timer / total))
+        low = secs <= 3
+        # flash the whole thing in the final seconds
+        if low and (self.tick // 6) % 2 == 0:
+            accent = (255, 255, 255)
+
+        # dark disc backing so the icon pops over the busy world
+        pygame.draw.circle(surf, (16, 14, 24), (cx, cy), r + 3)
+        pygame.draw.circle(surf, (16, 14, 24, 0), (cx, cy), r + 3)
+
+        # icon
+        if icon:
+            d = 2 * r - 8
+            ic = pygame.transform.smoothscale(icon, (d, d))
+            surf.blit(ic, (cx - d // 2, cy - d // 2))
+        else:
+            pygame.draw.circle(surf, accent, (cx, cy), r - 4)
+
+        # dim full ring + bright remaining arc (top, clockwise)
+        pygame.draw.circle(surf, (46, 42, 58), (cx, cy), r, 5)
+        steps = max(2, int(72 * frac))
+        pts = [(cx + r * math.cos(-math.pi / 2 + 2 * math.pi * frac * (i / steps)),
+                cy + r * math.sin(-math.pi / 2 + 2 * math.pi * frac * (i / steps)))
+               for i in range(steps + 1)]
+        if len(pts) >= 2:
+            pygame.draw.lines(surf, accent, False, pts, 5)
+        # bright cap dot at the leading edge of the arc
+        pygame.draw.circle(surf, (255, 255, 255), (int(pts[0][0]), int(pts[0][1])), 3)
+
+        # seconds readout below
+        _pixel_text(surf, f"{secs}", cx, cy + r + 5, 15, accent, center=True)
 
     def _render_hud(self):
         surf = self.screen
@@ -3234,37 +2820,47 @@ class Game:
         # Level name centred
         _pixel_text(surf,self.ld["name"],SCREEN_W//2,6,14,(200,200,255),center=True)
 
-        # Bonus streak messages (tick down each render frame)
+        # Bonus streak messages (tick down each render frame).
+        # Start below the hazard-warning line so the two never overlap.
         self.bonus_messages = [[t, f-1, c] for t, f, c in self.bonus_messages if f > 1]
+        _msg_y = 244 if getattr(self, '_wade_type', None) else 208
         for i, (text, frames, col) in enumerate(self.bonus_messages):
             alpha = min(255, frames * 4)
             scale_up = 1.0 + 0.3 * min(1.0, frames / 30.0)
             size = int(22 * scale_up)
-            _pixel_text(surf, text, SCREEN_W // 2, 200 + i * 30, size, col, center=True)
+            _pixel_text(surf, text, SCREEN_W // 2, _msg_y + i * 30, size, col, center=True)
 
-        # Speed boost indicator
+        # Active special-mode indicators — radial ring around the power-up coin,
+        # sweeping away as time runs out. Sit at top-left of the play area.
         p = self.player
+        _get_coin_imgs()
+        _badges = []
         if p.speed_boost_timer > 0:
-            _bs = p.speed_boost_timer // 60 + 1
-            _bcol = (255, 200, 50) if (self.tick // 10) % 2 == 0 else (255, 140, 0)
-            _pixel_text(surf, f"🚀 x2  {_bs}s", SCREEN_W//2, 38, 14, _bcol, center=True)
-
-        # Fast food indicator
+            _badges.append((_ROCKET_COIN_IMG, p.speed_boost_timer, 10 * 60, (255, 150, 30)))
         if self.fast_food_timer > 0:
-            _fs = self.fast_food_timer // 60 + 1
-            _fcol = (255, 80, 200) if (self.tick // 10) % 2 == 0 else (255, 200, 50)
-            _pixel_text(surf, f"🍔 x4  {_fs}s", SCREEN_W//2, 54, 14, _fcol, center=True)
+            _badges.append((_BURGER_COIN_IMG, self.fast_food_timer, 25 * 60, (255, 70, 190)))
+        # Bottom-left corner — clear of the centered messages, tap button and gear
+        _bx = 40
+        for _icon, _t, _total, _accent in _badges:
+            self._draw_mode_badge(surf, _bx, SCREEN_H - 96, _icon, _t, _total, _accent)
+            _bx += 68
 
-        # Countdown timer
+        # Countdown timer — plain seconds
         _secs = self.level_timer // 60
-        _mins = _secs // 60; _s = _secs % 60
         _tcol = (255, 80, 80) if _secs <= 10 else (255, 220, 60) if _secs <= 30 else C['white']
-        _pixel_text(surf, f"{_mins}:{_s:02d}", SCREEN_W//2, 22, 20, _tcol, center=True)
+        _pixel_text(surf, f"{_secs}", SCREEN_W//2, 22, 20, _tcol, center=True)
 
         # Fed count + streak
         streak = self.consecutive_feeds
         streak_col = (255, 220, 50) if streak >= 3 else C['white']
         _pixel_text(surf, f"Fed: {self.fed_here}   Streak: {streak}", 10, 52, 13, streak_col)
+
+        # Hazard warning — flashes while the player is stuck in water/quicksand
+        if getattr(self, '_wade_type', None) and self.state == self.PLAYING:
+            txt = "QUICK SAND!!!" if self._wade_type == "quicksand" else "RIVER!!!"
+            col = (255, 60, 40) if (self.tick // 8) % 2 == 0 else (255, 210, 40)
+            size = 24 + int(3 * math.sin(self.tick * 0.3))
+            _pixel_text(surf, txt, SCREEN_W // 2, 208, size, col, center=True)
 
         # Animal legend — sliding window of 5 cells
         global _ANIMAL_FRAME_OVERRIDE
@@ -3351,8 +2947,95 @@ class Game:
             pygame.draw.circle(surf, (160, 130, 70), (cx2, cy2), r, 3)
             _pixel_text(surf, "TAP", cx2, cy2-8, 16, C['white'], center=True)
 
+    # ── Level-loading covers ────────────────────────────────────────────────
+    # GTA-style pixel-art cover per difficulty, shown during the INTRO countdown
+    # with a loading bar. The bar's y-position is computed per cover by scanning
+    # for the "quietest" horizontal band (least visual detail = empty sky).
+    _COVER_FILES = {
+        "easy":       "animals/cover/cover1.png",
+        "medium":     "animals/cover/cover2.png",
+        "hard":       "animals/cover/cover3.png",
+        "impossible": "animals/cover/cover4.png",
+    }
+    _cover_cache: dict = {}   # key → (Surface scaled to screen, bar_center_y) | None
+
+    def _get_cover(self, key):
+        if key in self._cover_cache:
+            return self._cover_cache[key]
+        result = None
+        try:
+            raw = pygame.image.load(self._COVER_FILES[key]).convert()
+            rw, rh = raw.get_size()
+            # scale to FILL the screen, center-crop the overflow
+            f = max(SCREEN_W / rw, SCREEN_H / rh)
+            img = pygame.transform.smoothscale(raw, (int(rw * f), int(rh * f)))
+            x0 = (img.get_width() - SCREEN_W) // 2
+            y0 = (img.get_height() - SCREEN_H) // 2
+            img = img.subsurface((x0, y0, SCREEN_W, SCREEN_H)).copy()
+            result = (img, self._find_quiet_band(img))
+        except Exception:
+            result = None
+        self._cover_cache[key] = result
+        return result
+
+    @staticmethod
+    def _find_quiet_band(img, band_h=110):
+        """Return the center-y of the least-detailed horizontal band in the
+        upper 55% of the cover — the best spot for the title + loading bar."""
+        default = 150
+        if not _HAS_NUMPY:
+            return default
+        try:
+            import numpy as np
+            arr = pygame.surfarray.array3d(img).astype(np.int16)  # (w, h, 3)
+            gray = arr.mean(axis=2)                               # (w, h)
+            # detail per row: horizontal + vertical gradient magnitude
+            gx = np.abs(np.diff(gray, axis=0)).mean(axis=0)       # (h-?,) per row
+            gy = np.abs(np.diff(gray, axis=1)).mean(axis=0)
+            n = min(len(gx), len(gy))
+            detail = gx[:n] + gy[:n]
+            top, bottom = 40, int(SCREEN_H * 0.55)
+            best_y, best_v = default, None
+            for y in range(top, bottom - band_h, 4):
+                v = detail[y:y + band_h].sum()
+                if best_v is None or v < best_v:
+                    best_v, best_y = v, y
+            return best_y + band_h // 2
+        except Exception:
+            return default
+
     def _render_intro(self):
         surf = self.screen
+        cover = self._get_cover(self.difficulty["key"])
+        if cover:
+            img, band_cy = cover
+            surf.blit(img, (0, 0))
+            progress = 1.0 - max(0, self._intro_timer) / 180.0
+            c = self.difficulty["color"]
+            # difficulty title + world name above the bar, inside the quiet band
+            # (with shadows so they stay readable on same-hue skies)
+            _pixel_text(surf, self.difficulty["name"], SCREEN_W // 2 + 2, band_cy - 62, 30,
+                        (25, 20, 15), center=True)
+            _pixel_text(surf, self.difficulty["name"], SCREEN_W // 2, band_cy - 64, 30,
+                        c, center=True)
+            sub = self.difficulty.get("subtitle", self.ld["name"])
+            _pixel_text(surf, sub, SCREEN_W // 2 + 1, band_cy - 27, 17,
+                        (25, 20, 15), center=True)
+            _pixel_text(surf, sub, SCREEN_W // 2, band_cy - 28, 17,
+                        (250, 244, 225), center=True)
+            # loading bar
+            bw, bh = 300, 18
+            bx, by = (SCREEN_W - bw) // 2, band_cy - bh // 2
+            pygame.draw.rect(surf, (20, 16, 26), (bx - 3, by - 3, bw + 6, bh + 6), border_radius=10)
+            pygame.draw.rect(surf, (70, 62, 80), (bx, by, bw, bh), border_radius=8)
+            fill = int(bw * progress)
+            if fill > 6:
+                pygame.draw.rect(surf, c, (bx, by, fill, bh), border_radius=8)
+                pygame.draw.rect(surf, (255, 255, 255), (bx + fill - 5, by + 2, 3, bh - 4))
+            _pixel_text(surf, "LOADING...", SCREEN_W // 2, band_cy + 18, 13,
+                        (245, 240, 225), center=True)
+            return
+        # Fallback: procedural intro (no cover file present)
         # Draw level background
         if self.level_idx == 0:
             _draw_bg_level1(surf, 0, self.ground_y)
@@ -3362,6 +3045,9 @@ class Game:
             _draw_bg_level2(surf, 0, self.ground_y)
             _draw_treetops(surf, 0)
             _draw_ground_l2(surf, 0, self.ground_y)
+        elif self.ld["theme"] == "desert":
+            _draw_bg_desert_img(surf, 0, self.ground_y)
+            draw_ground_strip(surf, 0, self.ground_y, self.ld["world_w"], self.ld["theme"])
         else:
             bg_fn = BG_FNS[self.ld["theme"]]
             bg_fn(surf, 0, self.tick)
@@ -3381,10 +3067,10 @@ class Game:
             x = SCREEN_W // 2 - img.get_width() // 2
             y = SCREEN_H // 2 - img.get_height() // 2 + 40
             surf.blit(img, (x, y))
-        # Level name + GET READY text
-        _pixel_text(surf, f"LEVEL {self.level_idx + 1}", SCREEN_W//2, SCREEN_H//2 - 160, 28,
-                    (255,220,60), center=True)
-        _pixel_text(surf, self.ld["name"], SCREEN_W//2, SCREEN_H//2 - 126, 18,
+        # Difficulty name + world subtitle
+        _pixel_text(surf, self.difficulty["name"], SCREEN_W//2, SCREEN_H//2 - 160, 30,
+                    self.difficulty["color"], center=True)
+        _pixel_text(surf, self.ld["name"], SCREEN_W//2, SCREEN_H//2 - 124, 16,
                     (200,220,255), center=True)
         # Pulsing GET READY
         pulse = int(200 + 55 * math.sin(self.tick * 0.12))
@@ -3399,41 +3085,47 @@ class Game:
     # ── Login screen ──────────────────────────────────────────────────────────
     # ── Results / Highscore screen ────────────────────────────────────────────
 
-    # Sign image scaled to fit screen width nicely
+    # Sign image (cropped to 1391×474 content) scaled to fit screen width nicely.
+    # Field/circle offsets are measured on the cropped art and scaled by 430/1391.
     _SIGN_W = 430
-    _SIGN_H = int(1024 * 430 / 1536)
+    _SIGN_H = int(474 * 430 / 1391)   # 146
     _SIGN_X = (SCREEN_W - _SIGN_W) // 2
-    _FIELD_X1 = 64
-    _FIELD_CY  = 102
-    _CIRC_X    = 358
-    _CIRC_Y    = 142
-    _CIRC_R    = 63
+    _SIGN_Y = 84
+    _FIELD_X1 = 62        # name text left edge, relative to sign
+    _FIELD_CY = 84        # beige field vertical centre, relative to sign
+    _CIRC_X   = 369       # emoji circle centre, relative to sign (measured from art)
+    _CIRC_Y   = 73
+    _CIRC_R   = 66
+    _BTN_RECT  = (100, 268, 280, 40)   # "Save to Highscore"
+    _SKIP_Y    = 326
+    _RES_PLAY_RECT = (52, SCREEN_H - 70, 180, 48)    # "Play Again" (after saving)
+    _RES_MENU_RECT = (248, SCREEN_H - 70, 180, 48)   # "Main Menu"  (after saving)
 
     def _go_to_results(self):
-        scores = _load_scores()
-        today = datetime.date.today().isoformat()
-        self._lb_alltime = scores.get("alltime", [])
-        self._lb_daily   = scores.get("daily", {}).get(today, [])
         self._result_name = ""
         self._result_submitted = False
+        self._result_rank = None
+        self._res_scope = "alltime"   # board shown after saving (toggleable)
         self.state = self.RESULTS
 
     def _submit_result(self):
         name = self._result_name.strip()
         if not name:
             return
-        _save_score(name, self._result_emoji, self._result_score)
+        _save_score(self._result_diff, name, self._result_emoji, self._result_score)
         self._result_submitted = True
-        # Reload leaderboards
-        scores = _load_scores()
-        today = datetime.date.today().isoformat()
-        self._lb_alltime = scores.get("alltime", [])
-        self._lb_daily   = scores.get("daily", {}).get(today, [])
+
+        def _rank_in(lst):
+            return next((i for i, e in enumerate(lst)
+                         if e["name"] == name and e["score"] == self._result_score
+                         and e.get("emoji") == self._result_emoji), None)
+        self._result_rank = _rank_in(_board_alltime(self._result_diff))
+        self._result_today_rank = _rank_in(_board_today(self._result_diff))
 
     def _handle_results_key(self, ev):
         if self._result_submitted:
-            if ev.key in (pygame.K_SPACE, pygame.K_RETURN):
-                self._restart_from_results()
+            if ev.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
+                self._start_game(self._result_diff)
             return
         if ev.key == pygame.K_BACKSPACE:
             self._result_name = self._result_name[:-1]
@@ -3442,141 +3134,146 @@ class Game:
         elif ev.unicode and len(self._result_name) < 12 and ev.unicode.isprintable():
             self._result_name += ev.unicode
 
+    def _res_pill_rects(self):
+        """TODAY / ALL-TIME toggle pills on the saved-results screen."""
+        pw, ph = 140, 34
+        y = self._SIGN_Y + 34
+        return (pygame.Rect(SCREEN_W // 2 - pw - 6, y, pw, ph),
+                pygame.Rect(SCREEN_W // 2 + 6, y, pw, ph))
+
     def _handle_results_click(self, pos):
         x, y = pos
         if self._result_submitted:
-            self._restart_from_results()
+            today_pill, all_pill = self._res_pill_rects()
+            if today_pill.collidepoint(pos):
+                self._res_scope = "today"; return
+            if all_pill.collidepoint(pos):
+                self._res_scope = "alltime"; return
+            px, py, pw, ph = self._RES_PLAY_RECT
+            mx, my, mw, mh = self._RES_MENU_RECT
+            if px <= x <= px + pw and py <= y <= py + ph:
+                self._start_game(self._result_diff)
+            elif mx <= x <= mx + mw and my <= y <= my + mh:
+                self._to_menu()
             return
         # Emoji circle click → cycle
-        sign_y = 70
         ecx = self._SIGN_X + self._CIRC_X
-        ecy = sign_y + self._CIRC_Y
+        ecy = self._SIGN_Y + self._CIRC_Y
         if math.hypot(x - ecx, y - ecy) < self._CIRC_R + 10:
             self._result_emoji = (self._result_emoji + 1) % 10
             return
         # Submit button
-        if 100 <= x <= 380 and 395 <= y <= 435 and self._result_name.strip():
+        bx, by, bw, bh = self._BTN_RECT
+        if bx <= x <= bx + bw and by <= y <= by + bh and self._result_name.strip():
             self._submit_result()
             return
-        # Skip / play again
-        if 100 <= x <= 380 and 445 <= y <= 480:
-            self._restart_from_results()
+        # Skip → main menu (no save)
+        if 100 <= x <= 380 and self._SKIP_Y - 12 <= y <= self._SKIP_Y + 22:
+            self._to_menu()
 
-    def _restart_from_results(self):
-        self._stop_level_music()
-        self.lives = 3; self.score = 0; self.level_idx = 0; self.fed_total = 0
-        self._used_animals = set()
-        self._load_level(0)
-        self.state = self.MENU
+    def _draw_board(self, surf, entries, x, y, w, highlight_idx=None, rows=10):
+        """Render a highscore list (a list of entry dicts). Highlights one row."""
+        if not entries:
+            _pixel_text(surf, "No scores yet - be the first!", x + w // 2, y + 16, 14,
+                        (175, 175, 190), center=True)
+            return
+        for i, e in enumerate(entries[:rows]):
+            ry = y + i * 30
+            if i == highlight_idx:
+                pygame.draw.rect(surf, (46, 84, 40), (x, ry - 3, w, 28), border_radius=6)
+                pygame.draw.rect(surf, (120, 220, 120), (x, ry - 3, w, 28), 2, border_radius=6)
+            col = (255, 240, 170) if i == highlight_idx else (222, 222, 210)
+            _pixel_text(surf, f"{i+1}.", x + 8, ry, 15, (255, 200, 80))
+            eidx = e.get("emoji", 0)
+            if _EMOJI_CELLS and 0 <= eidx < len(_EMOJI_CELLS):
+                es = pygame.transform.smoothscale(_EMOJI_CELLS[eidx], (22, 22))
+                surf.blit(es, (x + 42, ry - 2))
+            _name_text(surf, str(e["name"])[:12], x + 72, ry, 15, col)
+            _pixel_text(surf, f"{e['score']:,}", x + w - 8, ry, 15, col, right=True)
 
     def _render_results(self):
         _load_nick_assets()
         surf = self.screen
-        won = getattr(self, '_result_won', False)
+        diff = DIFF_BY_KEY.get(self._result_diff, DIFFICULTIES[0])
 
-        # Background
-        if self._menu_bg:
+        if getattr(self, '_menu_bg', None):
             surf.blit(self._menu_bg, (0, 0))
         else:
             _draw_bg_savannah(surf, 0, self.tick)
         dim = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
-        dim.fill((0, 0, 0, 150))
+        dim.fill((0, 0, 0, 165))
         surf.blit(dim, (0, 0))
 
-        # Score header
-        if won:
-            _pixel_text(surf, "YOU WIN!", SCREEN_W//2, 18, 26, (255, 220, 50), center=True)
-        else:
-            _pixel_text(surf, "GAME OVER", SCREEN_W//2, 18, 26, (255, 80, 80), center=True)
-        _pixel_text(surf, f"Score: {self._result_score:,}", SCREEN_W//2, 50, 20, (255, 240, 160), center=True)
+        _pixel_text(surf, "TIME'S UP!", SCREEN_W//2, 16, 26, (255, 220, 50), center=True)
+        _pixel_text(surf, diff["name"], SCREEN_W//2, 47, 16, diff["color"], center=True)
+        _pixel_text(surf, f"Score: {self._result_score:,}", SCREEN_W//2, 67, 20,
+                    (255, 240, 160), center=True)
 
-        sign_y = 70
+        sign_y = self._SIGN_Y
 
         if not self._result_submitted:
-            # Show the wooden sign with name field + emoji
+            # Name-entry sign
             if _NICKNAME_SIGN_IMG:
                 scaled = pygame.transform.smoothscale(_NICKNAME_SIGN_IMG, (self._SIGN_W, self._SIGN_H))
                 surf.blit(scaled, (self._SIGN_X, sign_y))
             else:
                 pygame.draw.rect(surf, (100,70,30), (self._SIGN_X, sign_y, self._SIGN_W, self._SIGN_H), border_radius=10)
-
-            # Emoji in the circle
             if _EMOJI_CELLS and 0 <= self._result_emoji < len(_EMOJI_CELLS):
-                ecx = self._SIGN_X + self._CIRC_X
+                ecx = self._SIGN_X + self._CIRC_X - 20
                 ecy = sign_y + self._CIRC_Y
-                ew = self._CIRC_R * 2 - 6
+                ew = int((self._CIRC_R * 2 - 24) * 0.85)   # fit inside the wooden ring
                 emoji_sc = pygame.transform.smoothscale(_EMOJI_CELLS[self._result_emoji], (ew, ew))
-                surf.blit(emoji_sc, (ecx - ew//2, ecy - ew//2))
-
-            # Text in beige field
-            field_x = self._SIGN_X + self._FIELD_X1 + 5
-            field_y = sign_y + self._FIELD_CY - 9
+                surf.blit(emoji_sc, (ecx - ew // 2, ecy - ew // 2))
+            _pixel_text(surf, "tap to change", self._SIGN_X + self._CIRC_X,
+                        sign_y + self._CIRC_Y + self._CIRC_R + 8, 10, (190, 190, 210), center=True)
+            field_x = self._SIGN_X + self._FIELD_X1
+            field_y = sign_y + self._FIELD_CY - 10
             cursor = "|" if (self.tick // 30) % 2 == 0 else ""
-            _pixel_text(surf, self._result_name + cursor, field_x, field_y, 16, (55, 35, 10))
-
-            prompt_y = sign_y + self._SIGN_H + 6
-            _pixel_text(surf, "You did it! What's your name?", SCREEN_W//2, prompt_y, 13, (255, 240, 160), center=True)
-
-            # Submit button
+            _name_text(surf, self._result_name + cursor, field_x, field_y, 20, (55, 35, 10))
+            prompt_y = sign_y + self._SIGN_H + 14
+            _pixel_text(surf, "Great run! Enter your name:", SCREEN_W//2, prompt_y, 13, (255, 240, 160), center=True)
+            bx, by, bw, bh = self._BTN_RECT
             can = bool(self._result_name.strip())
             bcol = (40, 120, 40) if can else (50, 50, 60)
             bcol2 = (120, 200, 120) if can else (80, 80, 90)
-            pygame.draw.rect(surf, bcol, (100, 395, 280, 38), border_radius=8)
-            pygame.draw.rect(surf, bcol2, (100, 395, 280, 38), 2, border_radius=8)
-            _pixel_text(surf, "Save to Highscore", SCREEN_W//2, 407, 15,
+            pygame.draw.rect(surf, bcol, (bx, by, bw, bh), border_radius=8)
+            pygame.draw.rect(surf, bcol2, (bx, by, bw, bh), 2, border_radius=8)
+            _pixel_text(surf, "Save to Highscore", SCREEN_W//2, by + 13, 15,
                         (200, 255, 200) if can else (100, 100, 110), center=True)
-
-            # Skip
-            _pixel_text(surf, "Skip → Play Again", SCREEN_W//2, 448, 13, (160, 160, 200), center=True)
+            _pixel_text(surf, "Skip >> Main Menu", SCREEN_W//2, self._SKIP_Y, 13, (160, 160, 200), center=True)
+            _pixel_text(surf, f"{diff['name']} ALL-TIME", SCREEN_W//2, self._SKIP_Y + 34, 14,
+                        (255, 200, 80), center=True)
+            self._draw_board(surf, _board_alltime(self._result_diff), 60, self._SKIP_Y + 56,
+                             SCREEN_W - 120, rows=6)
         else:
-            # Submitted — show emoji + name
-            if _EMOJI_CELLS and 0 <= self._result_emoji < len(_EMOJI_CELLS):
-                ew = 70
-                emoji_sc = pygame.transform.smoothscale(_EMOJI_CELLS[self._result_emoji], (ew, ew))
-                surf.blit(emoji_sc, (SCREEN_W//2 - ew//2, sign_y))
-            _pixel_text(surf, self._result_name, SCREEN_W//2, sign_y + 78, 18, (255, 230, 120), center=True)
-            _pixel_text(surf, "Saved!", SCREEN_W//2, sign_y + 100, 14, (120, 255, 120), center=True)
-
-        # ── Leaderboards ──────────────────────────────────────────────────────
-        lb_y = 450 if not self._result_submitted else sign_y + 120
-
-        # Daily
-        _pixel_text(surf, "Today's Best", SCREEN_W//2, lb_y, 14, (255, 200, 80), center=True)
-        lb_y += 18
-        if self._lb_daily:
-            for i, e in enumerate(self._lb_daily[:5]):
-                eidx = e.get("emoji", 0)
-                esurf = None
-                if _EMOJI_CELLS and 0 <= eidx < len(_EMOJI_CELLS):
-                    esurf = pygame.transform.smoothscale(_EMOJI_CELLS[eidx], (20, 20))
-                ex = SCREEN_W//2 - 100
-                if esurf:
-                    surf.blit(esurf, (ex, lb_y))
-                _pixel_text(surf, f"{e['name']}  {e['score']:,}", ex + 26, lb_y + 2, 12, (220, 220, 200))
-                lb_y += 18
-        else:
-            _pixel_text(surf, "No entries yet", SCREEN_W//2, lb_y, 11, (140, 140, 140), center=True)
-            lb_y += 18
-
-        lb_y += 6
-        # All-time
-        _pixel_text(surf, "All-Time Best", SCREEN_W//2, lb_y, 14, (255, 200, 80), center=True)
-        lb_y += 18
-        if self._lb_alltime:
-            for i, e in enumerate(self._lb_alltime[:5]):
-                eidx = e.get("emoji", 0)
-                esurf = None
-                if _EMOJI_CELLS and 0 <= eidx < len(_EMOJI_CELLS):
-                    esurf = pygame.transform.smoothscale(_EMOJI_CELLS[eidx], (20, 20))
-                ex = SCREEN_W//2 - 100
-                if esurf:
-                    surf.blit(esurf, (ex, lb_y))
-                _pixel_text(surf, f"{e['name']}  {e['score']:,}", ex + 26, lb_y + 2, 12, (220, 220, 200))
-                lb_y += 18
-        else:
-            _pixel_text(surf, "No entries yet", SCREEN_W//2, lb_y, 11, (140, 140, 140), center=True)
-
-        _pixel_text(surf, "SPACE / TAP to play again", SCREEN_W//2, SCREEN_H - 18, 12, (160, 200, 255), center=True)
+            _pixel_text(surf, "SAVED!", SCREEN_W//2, sign_y + 4, 22, (120, 255, 120), center=True)
+            # TODAY | ALL-TIME toggle for the board below
+            scope = getattr(self, '_res_scope', 'alltime')
+            for pill, key, label in zip(self._res_pill_rects(), ("today", "alltime"),
+                                        ("TODAY", "ALL-TIME")):
+                on = (scope == key)
+                pygame.draw.rect(surf, (235, 200, 70) if on else (44, 42, 58), pill, border_radius=17)
+                pygame.draw.rect(surf, (255, 235, 130) if on else (110, 110, 130), pill, 2, border_radius=17)
+                _pixel_text(surf, label, pill.centerx, pill.y + 10, 13,
+                            (30, 25, 10) if on else (200, 200, 215), center=True)
+            if scope == "today":
+                entries = _board_today(self._result_diff)
+                hi = getattr(self, '_result_today_rank', None)
+                title = f"{diff['name']} - TODAY"
+            else:
+                entries = _board_alltime(self._result_diff)
+                hi = self._result_rank
+                title = f"{diff['name']} - ALL-TIME"
+            _pixel_text(surf, title, SCREEN_W//2, sign_y + 76, 14, (255, 200, 80), center=True)
+            self._draw_board(surf, entries, 50, sign_y + 100, SCREEN_W - 100, highlight_idx=hi)
+            px, py, pw, ph = self._RES_PLAY_RECT
+            pygame.draw.rect(surf, (40, 110, 40), (px, py, pw, ph), border_radius=10)
+            pygame.draw.rect(surf, (120, 210, 120), (px, py, pw, ph), 2, border_radius=10)
+            _pixel_text(surf, "Play Again", px + pw//2, py + 15, 15, (210, 255, 210), center=True)
+            mx, my, mw, mh = self._RES_MENU_RECT
+            pygame.draw.rect(surf, (60, 60, 90), (mx, my, mw, mh), border_radius=10)
+            pygame.draw.rect(surf, (150, 150, 200), (mx, my, mw, mh), 2, border_radius=10)
+            _pixel_text(surf, "Main Menu", mx + mw//2, my + 15, 15, (210, 210, 245), center=True)
 
     def _render_menu(self):
         surf = self.screen
@@ -3611,25 +3308,144 @@ class Game:
             x = (SCREEN_W - logo.get_width()) // 2
             surf.blit(logo, (x, 40 + float_y))
 
-        # ── Zookeeper standing image ───────────────────────────────────────────
-        if self._zk_menu_img is None:
-            try:
-                self._zk_menu_img = pygame.image.load('animals/zookeeper/zookeeper_menu.png').convert_alpha()
-            except Exception:
-                self._zk_menu_img = False
-        if self._zk_menu_img:
-            zk = self._zk_menu_img
-            zk_x = (SCREEN_W - zk.get_width()) // 2
-            zk_y = SCREEN_H - zk.get_height() - 20
-            surf.blit(zk, (zk_x, zk_y))
-
-        # Bottom "press space" prompt
-        panel = pygame.Surface((480, 70), pygame.SRCALPHA)
-        panel.fill((10, 8, 20, 200))
-        surf.blit(panel, (0, SCREEN_H - 70))
-        _pixel_text(surf, "Press SPACE / TAP to START", SCREEN_W//2, SCREEN_H - 58, 18, (200, 240, 255), center=True)
+        # ── Two main buttons: START and HIGH SCORES ────────────────────────────
+        start_r, hs_r = self._menu_button_rects()
+        pygame.draw.rect(surf, (40, 120, 45), start_r, border_radius=14)
+        pygame.draw.rect(surf, (130, 230, 130), start_r, 3, border_radius=14)
+        _pixel_text(surf, "START", SCREEN_W//2, start_r.y + start_r.h // 2 - 14, 30,
+                    (220, 255, 220), center=True)
+        pygame.draw.rect(surf, (34, 34, 60), hs_r, border_radius=14)
+        pygame.draw.rect(surf, (150, 150, 215), hs_r, 3, border_radius=14)
+        _pixel_text(surf, "HIGH SCORES", SCREEN_W//2, hs_r.y + hs_r.h // 2 - 11, 22,
+                    (205, 215, 255), center=True)
 
         _pixel_text(surf, f"v{VERSION}", SCREEN_W - 6, SCREEN_H - 8, 11, (100,100,130), right=True)
+
+    def _menu_button_rects(self):
+        """The two main-menu buttons: (START, HIGH SCORES)."""
+        bw, bh, gap = 300, 66, 26
+        bx = (SCREEN_W - bw) // 2
+        y0 = 560
+        return (pygame.Rect(bx, y0, bw, bh),
+                pygame.Rect(bx, y0 + bh + gap, bw, bh))
+
+    def _handle_menu_click(self, pos):
+        start_r, hs_r = self._menu_button_rects()
+        if start_r.collidepoint(pos):
+            self.state = self.DIFFSELECT
+        elif hs_r.collidepoint(pos):
+            self._hs_tab = 0
+            self.state = self.HIGHSCORES
+
+    # ── Difficulty select screen ────────────────────────────────────────────
+    def _diff_button_rects(self):
+        """4 difficulty buttons + a Back button."""
+        bw, bh, gap = 330, 74, 20
+        bx = (SCREEN_W - bw) // 2
+        y0 = 200
+        rects = [(pygame.Rect(bx, y0 + i * (bh + gap), bw, bh), d)
+                 for i, d in enumerate(DIFFICULTIES)]
+        back = pygame.Rect(bx, y0 + 4 * (bh + gap) + 6, bw, 48)
+        return rects, back
+
+    def _handle_diffselect_click(self, pos):
+        rects, back = self._diff_button_rects()
+        for rect, d in rects:
+            if rect.collidepoint(pos):
+                self._start_game(d["key"])
+                return
+        if back.collidepoint(pos):
+            self.state = self.MENU
+
+    def _render_diffselect(self):
+        surf = self.screen
+        if not hasattr(self, '_menu_bg'):
+            try:
+                self._menu_bg = pygame.image.load('animals/ui/menu_bg.jpg').convert()
+            except Exception:
+                self._menu_bg = None
+        if self._menu_bg:
+            surf.blit(self._menu_bg, (0, 0))
+        else:
+            _draw_bg_savannah(surf, 0, self.tick)
+        dim = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+        dim.fill((0, 0, 0, 170))
+        surf.blit(dim, (0, 0))
+        _pixel_text(surf, "CHOOSE DIFFICULTY", SCREEN_W//2, 120, 26, (255, 235, 150), center=True)
+        rects, back = self._diff_button_rects()
+        for rect, d in rects:
+            board = _board_alltime(d["key"])
+            top = board[0]["score"] if board else None
+            c = d["color"]
+            pygame.draw.rect(surf, (c[0]//4 + 16, c[1]//4 + 14, c[2]//4 + 18), rect, border_radius=14)
+            pygame.draw.rect(surf, c, rect, 3, border_radius=14)
+            _pixel_text(surf, d["name"], rect.x + 20, rect.y + 16, 24, c)
+            btxt = f"Best: {top:,}" if top is not None else "Best: --"
+            _pixel_text(surf, btxt, rect.x + 20, rect.y + 46, 14, (220, 220, 210))
+        pygame.draw.rect(surf, (50, 50, 80), back, border_radius=12)
+        pygame.draw.rect(surf, (160, 160, 210), back, 2, border_radius=12)
+        _pixel_text(surf, "Back", back.centerx, back.y + back.h // 2 - 8, 16,
+                    (210, 210, 245), center=True)
+
+    def _hs_layout(self):
+        tw = SCREEN_W // 4
+        tabs = [(pygame.Rect(i * tw, 64, tw, 42), i) for i in range(4)]
+        # Today | All-Time scope toggle (two pills)
+        pw = 150
+        today_pill = pygame.Rect(SCREEN_W // 2 - pw - 6, 118, pw, 38)
+        all_pill = pygame.Rect(SCREEN_W // 2 + 6, 118, pw, 38)
+        back = pygame.Rect((SCREEN_W - 200) // 2, SCREEN_H - 66, 200, 44)
+        return tabs, today_pill, all_pill, back
+
+    def _handle_highscores_click(self, pos):
+        tabs, today_pill, all_pill, back = self._hs_layout()
+        for rect, i in tabs:
+            if rect.collidepoint(pos):
+                self._hs_tab = i
+                return
+        if today_pill.collidepoint(pos):
+            self._hs_scope = "today"; return
+        if all_pill.collidepoint(pos):
+            self._hs_scope = "alltime"; return
+        if back.collidepoint(pos):
+            self.state = self.MENU
+
+    def _render_highscores(self):
+        _load_nick_assets()
+        surf = self.screen
+        if getattr(self, '_menu_bg', None):
+            surf.blit(self._menu_bg, (0, 0))
+        else:
+            _draw_bg_savannah(surf, 0, self.tick)
+        dim = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+        dim.fill((0, 0, 0, 178))
+        surf.blit(dim, (0, 0))
+        _pixel_text(surf, "HIGH SCORES", SCREEN_W//2, 18, 26, (255, 220, 60), center=True)
+        tabs, today_pill, all_pill, back = self._hs_layout()
+        for rect, i in tabs:
+            d = DIFFICULTIES[i]
+            sel = (i == self._hs_tab)
+            pygame.draw.rect(surf, d["color"] if sel else (40, 38, 52), rect)
+            if sel:
+                pygame.draw.rect(surf, (255, 255, 255), rect, 2)
+            _pixel_text(surf, d["name"], rect.centerx, rect.y + 14, 11,
+                        (20, 20, 20) if sel else (205, 205, 215), center=True)
+        # scope toggle
+        scope = getattr(self, '_hs_scope', 'today')
+        for pill, key, label in ((today_pill, "today", "TODAY"), (all_pill, "alltime", "ALL-TIME")):
+            on = (scope == key)
+            pygame.draw.rect(surf, (235, 200, 70) if on else (44, 42, 58), pill, border_radius=19)
+            pygame.draw.rect(surf, (255, 235, 130) if on else (110, 110, 130), pill, 2, border_radius=19)
+            _pixel_text(surf, label, pill.centerx, pill.y + 11, 14,
+                        (30, 25, 10) if on else (200, 200, 215), center=True)
+        cur = DIFFICULTIES[self._hs_tab]
+        entries = _board_today(cur["key"]) if scope == "today" else _board_alltime(cur["key"])
+        subtitle = f"{cur['name']} - TODAY" if scope == "today" else f"{cur['name']} - ALL-TIME"
+        _pixel_text(surf, subtitle, SCREEN_W//2, 172, 15, cur["color"], center=True)
+        self._draw_board(surf, entries, 40, 202, SCREEN_W - 80)
+        pygame.draw.rect(surf, (50, 50, 80), back, border_radius=10)
+        pygame.draw.rect(surf, (160, 160, 210), back, 2, border_radius=10)
+        _pixel_text(surf, "Back", back.centerx, back.y + 14, 16, (210, 210, 245), center=True)
 
     def _render_settings_btn(self, surf):
         """Small gear button — always visible bottom-right."""
@@ -3695,12 +3511,9 @@ class Game:
         # SFX toggle
         elif bx2 <= x <= bx2+bw and py+132 <= y <= py+182:
             self.sfx_muted = not self.sfx_muted
-        # Restart
+        # Restart current difficulty stage
         elif px+PW//2-70 <= x <= px+PW//2+70 and py+200 <= y <= py+244:
-            self.lives = 3; self.score = 0; self.level_idx = 0; self.fed_total = 0
-            self._used_animals = set()
-            self._load_level(0)
-            self.state = self.PLAYING
+            self._start_game(self.difficulty["key"])
         # Close
         elif px+PW//2-60 <= x <= px+PW//2+60 and py+PH-60 <= y <= py+PH-20:
             self._close_settings()
@@ -3726,18 +3539,22 @@ class Game:
                     if ev.key == pygame.K_ESCAPE:
                         if self.state == self.SETTINGS:
                             self._close_settings()
+                        elif self.state in (self.DIFFSELECT, self.HIGHSCORES, self.RESULTS):
+                            self._to_menu()
                         else:
                             pygame.quit(); raise SystemExit
-                    if self.state == self.RESULTS:
+                    elif self.state == self.RESULTS:
                         self._handle_results_key(ev)
-                    elif ev.key == pygame.K_2:
-                        # Dev shortcut: jump straight to level 2
-                        self.score = 0; self.level_idx = 1; self.fed_total = 0
-                        self._used_animals = set()
-                        self._load_level(1)
-                        self.state = self.PLAYING
+                    elif self.state == self.MENU and ev.key == pygame.K_SPACE:
+                        self.state = self.DIFFSELECT
+                    elif self.state == self.DIFFSELECT and ev.key in (
+                            pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
+                        _i = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2, pygame.K_4: 3}[ev.key]
+                        self._start_game(DIFFICULTIES[_i]["key"])
+                    elif self.state == self.HIGHSCORES and ev.key == pygame.K_SPACE:
+                        self._to_menu()
                     elif ev.key == pygame.K_SPACE:
-                        if self.state != self.SETTINGS:
+                        if self.state not in (self.SETTINGS, self.MENU, self.DIFFSELECT):
                             self._handle_tap()
                 if ev.type == pygame.MOUSEBUTTONDOWN:
                     pos = ev.pos
@@ -3752,21 +3569,26 @@ class Game:
                                 self._open_settings()
                         elif self.state == self.SETTINGS:
                             self._handle_settings_click(pos)
+                        elif self.state == self.MENU:
+                            self._handle_menu_click(pos)
+                        elif self.state == self.DIFFSELECT:
+                            self._handle_diffselect_click(pos)
+                        elif self.state == self.HIGHSCORES:
+                            self._handle_highscores_click(pos)
                         else:
                             self._handle_tap()
                 if ev.type == pygame.FINGERDOWN:
                     _fp = (int(ev.x * SCREEN_W), int(ev.y * SCREEN_H))
                     if self.state == self.RESULTS:
                         self._handle_results_click(_fp)
-                    else:
+                    elif self.state == self.MENU:
+                        self._handle_menu_click(_fp)
+                    elif self.state == self.DIFFSELECT:
+                        self._handle_diffselect_click(_fp)
+                    elif self.state == self.HIGHSCORES:
+                        self._handle_highscores_click(_fp)
+                    elif self.state not in (self.SETTINGS,):
                         self._handle_tap()
-
-            # Transition to RESULTS when game ends
-            if self.state in (self.GAME_OVER, self.VICTORY):
-                self._result_score = self.score
-                self._result_won   = (self.state == self.VICTORY)
-                self._stop_level_music()
-                self._go_to_results()
 
             # Update
             if self.state == self.PLAYING:
@@ -3780,19 +3602,18 @@ class Game:
             base = self._prev_state if self.state == self.SETTINGS else self.state
             if self.state == self.RESULTS:
                 self._render_results()
+            elif base == self.HIGHSCORES or self.state == self.HIGHSCORES:
+                self._render_highscores()
+            elif base == self.DIFFSELECT or self.state == self.DIFFSELECT:
+                self._render_diffselect()
             elif base == self.MENU or self.state == self.MENU:
                 self._render_menu()
             elif base == self.INTRO or self.state == self.INTRO:
                 self._render_intro()
-            elif base in (self.PLAYING, self.LEVEL_DONE):
+            elif base == self.PLAYING:
                 self._render_world()
                 self._render_hud()
                 self._render_tap_button()
-                if base == self.LEVEL_DONE:
-                    self._render_overlay(
-                        f"LEVEL {self.level_idx+1} CLEAR!",
-                        f"Fed {self.fed_here} animals  •  Score: {self.score}",
-                        "SPACE / TAP to continue")
 
             # Settings overlay + gear button
             if self.state not in (self.RESULTS,):
@@ -3810,5 +3631,28 @@ class Game:
             await asyncio.sleep(0)
 
 # ─── Entry Point ──────────────────────────────────────────────────────────────
+async def _start():
+    try:
+        pygame.mixer.pre_init(22050, -16, 2, 512)
+    except Exception:
+        pass
+    pygame.init()
+    try:
+        await Game().run()
+    except Exception as _e:
+        # Show crash reason on screen so we can debug in browser
+        _s = pygame.display.get_surface() or pygame.display.set_mode((SCREEN_W, SCREEN_H))
+        _s.fill((10, 0, 0))
+        _lines = str(_e).split("\n")
+        for _li, _ln in enumerate(_lines[:20]):
+            try:
+                _f = pygame.font.SysFont(None, 22)
+                _s.blit(_f.render(_ln[:60], True, (255, 80, 80)), (10, 10 + _li * 24))
+            except Exception:
+                pass
+        pygame.display.flip()
+        while True:
+            await asyncio.sleep(1)
+
 if __name__ == "__main__":
-    asyncio.run(Game().run())
+    asyncio.run(_start())

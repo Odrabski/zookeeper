@@ -6,3 +6,4 @@ venv/
 .DS_Store
 *.xcf
 ~/.jungle_game/
+.claude/settings.local.json
