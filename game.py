@@ -250,16 +250,18 @@ def _normalize_horizontal(frames):
             else:
                 cx_list.append(w / 2.0)
         avg_cx = sum(cx_list) / len(cx_list)
+        dxs = [int(round(avg_cx - cx)) for cx in cx_list]
+        pad = max(abs(d) for d in dxs)
+        if pad == 0:
+            return frames
+        # Pad the canvas before shifting so alignment never crops real content
+        # off the edge of an already-tightly-autocropped frame.
         result = []
-        for i, surf in enumerate(frames):
-            dx = int(round(avg_cx - cx_list[i]))
-            if dx == 0:
-                result.append(surf)
-            else:
-                w, h = surf.get_size()
-                norm = pygame.Surface((w, h), pygame.SRCALPHA)
-                norm.blit(surf, (dx, 0))
-                result.append(norm)
+        for surf, dx in zip(frames, dxs):
+            w, h = surf.get_size()
+            norm = pygame.Surface((w + 2 * pad, h), pygame.SRCALPHA)
+            norm.blit(surf, (pad + dx, 0))
+            result.append(norm)
         return result
     except Exception:
         return frames
@@ -468,7 +470,7 @@ def _fb_parrot(surf, cx, cy, scale, fed):
     pygame.draw.circle(surf,(40,180,50),(cx,cy-16*s),4*s)
 
 _get_parrot_frames = _make_frame_getter(
-    158, sheet="animals/parrot/parrot_sheet.png", n_cells=4,
+    190, sheet="animals/parrot/parrot_sheet.png", n_cells=4,   # +20% over previous 158
     key="white", normalize=True)
 draw_parrot = _make_animal_draw(_get_parrot_frames, ms=200, fed_mode="ignore",
                                 fallback=_fb_parrot)
@@ -479,7 +481,7 @@ def _fb_rooster(surf, cx, cy, scale, fed):
     pygame.draw.circle(surf,(200,160,80),(cx-s,cy-15*s),3*s)
 
 _get_duck_frames = _make_frame_getter(
-    120, sheet="animals/monkey/duck_sheet.png", n_cells=4,
+    120, sheet="animals/duck/duck_sheet.png", n_cells=4,
     key="white", autocrop=True, normalize=True)
 draw_rooster = _make_animal_draw(_get_duck_frames, ms=200, fed_mode="ignore",
                                  fallback=_fb_rooster)
@@ -649,7 +651,7 @@ def _fb_rabbit(surf, cx, cy, scale, fed):
         pygame.draw.lines(surf,(60,220,60),False,[(cx-2*s,cy-34*s),(cx,cy-31*s),(cx+4*s,cy-37*s)],2)
 
 _get_rabbit_frames = _make_frame_getter(
-    138, files=["animals/rabbit/rab22.png", "animals/rabbit/rab33.png"],
+    179, files=["animals/rabbit/rab22.png", "animals/rabbit/rab33.png"],   # +30% over previous 138
     fed_file="animals/rabbit/rab44fed.png", normalize=True)
 draw_rabbit = _make_animal_draw(_get_rabbit_frames, ms=300, fallback=_fb_rabbit)
 
@@ -750,9 +752,9 @@ def _fb_tortoise(surf, cx, cy, scale, fed):
     pygame.draw.circle(surf,(60,90,40),(cx-5*s,cy-5*s),2*s)
 
 _get_tort_frames = _make_frame_getter(
-    138, files=["animals/tortoise/tortoise002.png", "animals/tortoise/tortoise001.png"],
+    179, files=["animals/tortoise/tortoise002.png", "animals/tortoise/tortoise001.png"],   # +30% over previous 138
     fed_file="animals/tortoise/tortoise003.png", key="white", normalize=True,
-    flip=True, fed_h=144)
+    flip=True, fed_h=187)
 draw_tortoise = _make_animal_draw(_get_tort_frames, ms=400, fallback=_fb_tortoise)
 
 _BOWL_IMGS: dict = {}   # "empty" / "full_0".."full_4" → Surface 33×33
@@ -884,11 +886,29 @@ _get_ostrich_frames = _make_frame_getter(
 draw_ostrich = _make_animal_draw(_get_ostrich_frames, ms=200)
 
 _get_goat_frames = _make_frame_getter(
-    138, files=["animals/goat/goat001.png", "animals/goat/goat002.png",
-                "animals/goat/goat003.png"],
+    138, files=["animals/goat/goat001.png", "animals/goat/goat002.png"],
     fed_file="animals/goat/goatfed.png", key="white", autocrop=True,
     fed_with_walk=True)
 draw_goat = _make_animal_draw(_get_goat_frames, ms=250)
+
+# ── New animals (transparent 320×343 frames: X1/X2 walk, X-fed fed) ──────────
+def _new_animal(name, base_h, walk=("1", "2"), ms=250):
+    getter = _make_frame_getter(
+        base_h,
+        files=[f"animals/{name}/{name}{n}.png" for n in walk],
+        fed_file=f"animals/{name}/{name}-fed.png",
+        autocrop=True, normalize=True, fed_with_walk=True)
+    return getter, _make_animal_draw(getter, ms=ms)
+
+_get_babboon_frames, draw_babboon = _new_animal("babboon", 150)
+_get_cow_frames,     draw_cow     = _new_animal("cow",     150)
+_get_deer_frames,    draw_deer    = _new_animal("deer",    155)
+_get_eagle_frames,   draw_eagle   = _new_animal("eagle",   95)   # 70% of original 135
+_get_fox_frames,     draw_fox     = _new_animal("fox",     104, walk=("1", "2", "3"))   # 20% smaller than original 130
+_get_hamster_frames, draw_hamster = _new_animal("hamster", 112)
+_get_panther_frames, draw_panther = _new_animal("panther", 135, walk=("1", "2", "3"))
+_get_owl_frames,     draw_owl     = _new_animal("owl",     84, walk=("1",))   # 70% of original 120
+_get_koala_frames,   draw_koala   = _new_animal("koala",   128)
 
 # Map animal_id → (draw_fn, sound_key, display_name, body_color)
 ANIMAL_INFO = {
@@ -914,20 +934,35 @@ ANIMAL_INFO = {
     "ostrich":  (draw_ostrich,"squawk",  "Ostrich",       ( 80, 60, 40)),
     "panda":    (draw_panda,  "growl",   "Panda",         (220,220,220)),
     "goat":     (draw_goat,  "bleat",   "Goat",          (220,200,170)),
+    "babboon":  (draw_babboon, "grunt", "Baboon",        (110, 80, 55)),
+    "cow":      (draw_cow,    "grunt",  "Cow",           (230,230,230)),
+    "deer":     (draw_deer,   "bleat",  "Deer",          (150,100, 55)),
+    "eagle":    (draw_eagle,  "squawk", "Eagle",         ( 90, 70, 40)),
+    "fox":      (draw_fox,    "growl",  "Fox",           (215,120, 50)),
+    "hamster":  (draw_hamster,"squeak", "Hamster",       (200,160,110)),
+    "panther":  (draw_panther,"roar",   "Panther",       ( 30, 30, 35)),
+    "owl":      (draw_owl,    "squawk", "Owl",           (150,120, 80)),
+    "koala":    (draw_koala,  "snuffle","Koala",         (150,150,155)),
 }
 ALL_ANIMALS = ["lion","elephant","giraffe","horse","parrot","rooster",
                "penguins","rabbit","bear","peacock","hippo","hedgehog","leopard","kangaroo","flamingo","tortoise","gorilla",
-               "zebra","boar","ostrich","panda","goat"]
+               "zebra","boar","ostrich","panda","goat",
+               "babboon","cow","deer","eagle","fox","hamster",
+               "panther","owl","koala"]
 
-_BIG_ANIMALS = frozenset({"elephant", "leopard", "lion", "giraffe", "peacock", "bear", "hippo", "horse", "kangaroo", "gorilla", "zebra", "ostrich", "panda"})  # drawn 2× larger at feeders
+_BIG_ANIMALS = frozenset({"elephant", "leopard", "lion", "giraffe", "peacock", "bear", "hippo", "horse", "kangaroo", "gorilla", "zebra", "ostrich", "panda",
+                          "babboon", "cow", "deer", "eagle", "fox", "hamster",
+                          "panther", "owl", "koala"})  # drawn 2× larger at feeders
 
 # Measured pixel half-widths (cx to rightmost pixel) at each animal's draw scale
 _ANIMAL_HALF_W = {
     "bear": 121, "ostrich": 85, "horse": 38, "panda": 55, "gorilla": 49,
     "lion": 47, "kangaroo": 48, "peacock": 41, "hippo": 41, "elephant": 63,
     "zebra": 58, "leopard": 61, "giraffe": 32, "penguins": 42, "boar": 40,
-    "parrot": 27, "goat": 34, "rooster": 36, "hedgehog": 31, "rabbit": 28,
-    "tortoise": 32, "flamingo": 31, "monkey": 34,
+    "parrot": 32, "goat": 34, "rooster": 36, "hedgehog": 31, "rabbit": 36,
+    "tortoise": 42, "flamingo": 31, "monkey": 34,
+    "babboon": 69, "cow": 55, "deer": 52, "eagle": 28, "fox": 48, "hamster": 41,
+    "panther": 48, "owl": 43, "koala": 57,
 }
 
 # Per-animal extra y offset so visual feet land on the surface (positive = push down)
@@ -1092,10 +1127,49 @@ def _draw_ground_image(surf, scroll_x: int, ground_y: int):
         return
     iw = _GROUND_IMG.get_width()
     blit_y = ground_y - _GROUND_IMG_GRASS_Y - 2  # 2px overlap to prevent gap
-    x = -(scroll_x % iw)
+    # ground.png's edges fade to transparent over ~10px (anti-aliasing baked into
+    # the art) — tiling flush-edge leaves a faint seam every tile, so overlap by
+    # 12px like _draw_ground_l2 does for the same reason.
+    step = iw - 12
+    x = -(scroll_x % step) - step
     while x < SCREEN_W:
         surf.blit(_GROUND_IMG, (x, blit_y))
-        x += iw
+        x += step
+
+_QS_GROUND_CACHE: dict = {}   # region width → (slab Surface, surface offset, wall strip)
+
+def _draw_quicksand_ground(surf, screen_x, region_w, ground_y):
+    """Draw quicksand as an integral piece of the road: qs-2.png scaled to the
+    region width, sand surface on the walk line, wall stretched to the bottom
+    of the screen (same fill-to-bottom idea as _draw_ground_image)."""
+    key = int(region_w)
+    if key not in _QS_GROUND_CACHE:
+        try:
+            raw = pygame.image.load("animals/platforms/qs-2.png").convert_alpha()
+            SURF_ROW, BODY_BOTTOM = 337, 645   # measured in the 2172×724 source
+            s = (region_w + 6) / raw.get_width()
+            sw = max(1, int(raw.get_width() * s))
+            slab = pygame.transform.smoothscale(
+                raw.subsurface((0, 0, raw.get_width(), BODY_BOTTOM)).copy(),
+                (sw, max(1, int(BODY_BOTTOM * s))))
+            wall = pygame.transform.smoothscale(
+                raw.subsurface((0, BODY_BOTTOM - 34, raw.get_width(), 30)).copy(),
+                (sw, 30))
+            _QS_GROUND_CACHE[key] = (slab, int(SURF_ROW * s), wall)
+        except Exception:
+            _QS_GROUND_CACHE[key] = None
+    entry = _QS_GROUND_CACHE[key]
+    if not entry:
+        return
+    slab, surf_off, wall = entry
+    # sand surface flush with the grass top (grass renders ~4px below ground_y)
+    top_y = ground_y + 4 - surf_off
+    body_bottom = top_y + slab.get_height()
+    # wall fill first (behind the slab), stretched to the screen bottom
+    if body_bottom < SCREEN_H:
+        fill = pygame.transform.scale(wall, (slab.get_width(), SCREEN_H - body_bottom + 6))
+        surf.blit(fill, (screen_x, body_bottom - 4))
+    surf.blit(slab, (screen_x, top_y))
 
 _TREETOPS_IMG = None
 _TREETOPS_FLIP = None
@@ -1103,7 +1177,6 @@ _HUD_H = 182  # bottom of HUD panel
 
 _DIM_SURF = None
 _BOOST_DARK_SURF = None
-_BOOST_FLASH_SURF = None
 
 def _get_dim_surf():
     global _DIM_SURF
@@ -1127,13 +1200,6 @@ def _get_fast_food_pink():
         _FAST_FOOD_SURF = pygame.Surface((SCREEN_W, SCREEN_H))
         _FAST_FOOD_SURF.fill((255, 80, 160))
     return _FAST_FOOD_SURF
-
-def _get_boost_flash():
-    global _BOOST_FLASH_SURF
-    if _BOOST_FLASH_SURF is None:
-        _BOOST_FLASH_SURF = pygame.Surface((SCREEN_W, SCREEN_H))
-        _BOOST_FLASH_SURF.fill((220, 240, 255))
-    return _BOOST_FLASH_SURF
 
 _TREETOPS_OVERLAP = 60  # px each tile overlaps the previous, hiding the seam
 
@@ -1273,6 +1339,40 @@ def draw_platform(surf, rect, style, cam_x):
     elif style == "ice":
         pygame.draw.rect(surf, C['ice_c'], r, border_radius=3)
 
+_QUICKSAND_IMG_CACHE: dict = {}   # rect width → (scaled Surface, pool-surface y offset)
+
+def _get_quicksand_img(w):
+    """Quicksand pool art scaled so the pool matches a w-wide hazard rect.
+    Returns (surface, offset of the pool-surface line inside the image)."""
+    if w not in _QUICKSAND_IMG_CACHE:
+        try:
+            raw = pygame.image.load("animals/platforms/qs-1.png").convert_alpha()
+            # scale so the ~1671px-wide pool body matches the hazard rect width
+            s = (w + 20) / 1671
+            img = pygame.transform.smoothscale(
+                raw, (max(1, int(raw.get_width() * s)), max(1, int(raw.get_height() * s))))
+            _QUICKSAND_IMG_CACHE[w] = (img, int(205 * s))   # pool surface at y≈205 in source
+        except Exception:
+            _QUICKSAND_IMG_CACHE[w] = None
+    return _QUICKSAND_IMG_CACHE[w]
+
+_LAVA_IMG_CACHE: dict = {}   # rect width → (scaled Surface, top-surface y offset)
+
+def _get_lava_img(w):
+    """Lava block art scaled so its top surface matches a w-wide hazard rect.
+    Returns (surface, offset of the lava-surface line inside the image)."""
+    if w not in _LAVA_IMG_CACHE:
+        try:
+            raw = pygame.image.load("animals/platforms/lava.png").convert_alpha()
+            # scale so the ~1773px-wide block matches the hazard rect width
+            s = (w + 20) / 1773
+            img = pygame.transform.smoothscale(
+                raw, (max(1, int(raw.get_width() * s)), max(1, int(raw.get_height() * s))))
+            _LAVA_IMG_CACHE[w] = (img, int(267 * s))   # lava surface at y≈267 in source
+        except Exception:
+            _LAVA_IMG_CACHE[w] = None
+    return _LAVA_IMG_CACHE[w]
+
 def draw_hazard(surf, rect, htype, cam_x, tick):
     sx = rect.x - int(cam_x)
     if sx + rect.w < 0 or sx > SCREEN_W:
@@ -1288,21 +1388,42 @@ def draw_hazard(surf, rect, htype, cam_x, tick):
         pygame.draw.rect(surf, C['pit'], r)
         pygame.draw.rect(surf,(60,40,20),(r.x,r.y,r.w,4))
     elif htype == "quicksand":
+        art = _get_quicksand_img(rect.w)
+        if art:
+            img, pool_off = art
+            # +8 drops the visible pool surface flush with the ground line
+            # (the collision rect stays 8px higher so feet still trigger it)
+            surf.blit(img, (r.centerx - img.get_width() // 2, r.y - pool_off + 8))
+            return
+        # procedural fallback if the art is missing
         sand, dark = (172, 138, 82), (128, 98, 56)
         pygame.draw.rect(surf, sand, r, border_radius=8)
         pygame.draw.rect(surf, dark, r, 2, border_radius=8)
-        # slow drifting swirls
         for i in range(3):
             wy = r.y + 8 + i * 9
             ox = int(5 * math.sin(tick * 0.03 + i * 2.1))
             pygame.draw.line(surf, dark, (r.x + 14 + ox, wy), (r.x + r.w - 14 + ox, wy), 2)
-        # popping bubbles
-        for i in range(4):
-            bx = r.x + 20 + (i * 47) % (r.w - 40)
-            phase = (tick * 0.04 + i * 1.7) % 2.0
-            if phase < 1.0:
-                pygame.draw.circle(surf, dark, (bx, r.y + 10 + (i * 13) % 14),
-                                   max(1, int(3 * phase)), 1)
+    elif htype == "lava":
+        art = _get_lava_img(rect.w)
+        if art:
+            img, surf_off = art
+            top_y = r.y - surf_off + 8
+            # Solid fill below the art so nothing shows through on tall screens
+            # where the block's own transparent margin would otherwise leave a gap.
+            fill_y = top_y + img.get_height() - 12
+            if fill_y < SCREEN_H:
+                pygame.draw.rect(surf, (40, 12, 8),
+                                 (r.centerx - img.get_width() // 2, fill_y,
+                                  img.get_width(), SCREEN_H - fill_y + 4))
+            surf.blit(img, (r.centerx - img.get_width() // 2, top_y))
+            return
+        # procedural fallback if the art is missing
+        pygame.draw.rect(surf, (200, 60, 20), r, border_radius=4)
+        pygame.draw.rect(surf, (255, 170, 40), (r.x, r.y, r.w, 4))
+        for i in range(3):
+            fx = r.x + 20 + i * (r.w - 40) // 2
+            pulse = 4 + int(2 * math.sin(tick * 0.1 + i * 2))
+            pygame.draw.circle(surf, (255, 200, 60), (fx, r.y + 2), pulse)
 
 _GRASS_STRIP_CACHE = {}   # key "img" → Surface, "bottom_y" → int
 
@@ -1478,6 +1599,9 @@ def _get_coin_imgs():
 # ─── Nickname sign + emoji assets ────────────────────────────────────────────
 _NICKNAME_SIGN_IMG: "pygame.Surface | None" = None
 _EMOJI_CELLS: list = []   # 10 × 90×90 surfaces (5 cols × 2 rows from emojis.png)
+# Per-emoji pixel nudge (dx, dy) applied when centring into the 90×90 cell.
+# idx 4 = deer: shifted 10px left.
+_EMOJI_NUDGE = {4: (-10, 0)}
 
 def _load_nick_assets():
     global _NICKNAME_SIGN_IMG, _EMOJI_CELLS
@@ -1548,8 +1672,9 @@ def _load_nick_assets():
                     scaled = pygame.transform.smoothscale(
                         cell, (max(1, int(bw * f)), max(1, int(bh * f))))
                     final = pygame.Surface((90, 90), pygame.SRCALPHA)
-                    final.blit(scaled, ((90 - scaled.get_width()) // 2,
-                                        (90 - scaled.get_height()) // 2))
+                    ndx, ndy = _EMOJI_NUDGE.get(len(_EMOJI_CELLS), (0, 0))
+                    final.blit(scaled, ((90 - scaled.get_width()) // 2 + ndx,
+                                        (90 - scaled.get_height()) // 2 + ndy))
                     _EMOJI_CELLS.append(final)
         except Exception:
             pass
@@ -1620,6 +1745,7 @@ class Player:
         self._needs_respawn = False
         self.speed_boost_timer = 0
         self.hazard_slow = 1.0     # <1.0 while wading through a river/quicksand
+        self._hop_from_hazard = False   # current jump is a tiny in-hazard hop
         self._super_jumped = False
         self.w, self.h = 28, 42
         self._jump_launch_timer = 0
@@ -1634,10 +1760,15 @@ class Player:
         return spd if self.state in (self.RUNNING, self.JUMPING) else 0.0
 
     def jump(self):
-        if self.hazard_slow < 1.0:
-            return  # stuck in water/quicksand — must wade out, no jumping
         if self.on_ground and self.state not in (self.FEEDING, self.DEAD):
-            self.vel_y = JUMP_VEL
+            if self.hazard_slow < 1.0:
+                # struggling hop inside water/quicksand — 5% of normal jump
+                # height, and it can't be boosted into a super jump
+                self.vel_y = JUMP_VEL * 0.05 ** 0.5
+                self._hop_from_hazard = True
+            else:
+                self.vel_y = JUMP_VEL
+                self._hop_from_hazard = False
             self.state = self.JUMPING
             self.on_ground = False
             self._jump_launch_timer = 8
@@ -1730,9 +1861,9 @@ class Player:
             self.anim_timer = 0
             self.anim_frame = (self.anim_frame + 1) % 4
 
-    def draw(self, surf, cam_x):
+    def draw(self, surf, cam_x, extra_dy=0):
         sx = int(self.x - cam_x)
-        sy = int(self.y)
+        sy = int(self.y) + extra_dy
         draw_player(surf, sx, sy, self.state, self.invinc, self.feed_timer,
                     self._jump_launch_timer, self._land_timer, self._duck_timer)
 
@@ -2015,7 +2146,54 @@ _name_text = _pixel_text
 _SCORES_PATH = os.path.expanduser("~/.jungle_game/scores.json")
 _SCORES_VERSION = 3   # bump → older schema is migrated (v2 list) or reset
 _GMT_PLUS_2 = datetime.timezone(datetime.timedelta(hours=2))
-_WEB_SCORES: dict = {}   # in-memory board store for the browser build (no fs)
+_WEB_SCORES: dict = {}   # in-memory board cache for the browser build, filled by background fetches
+_SCORES_API_URL = "https://jungle-scores.vercel.app/api/scores"
+_WEB_FETCH_LAST: dict = {}     # (difficulty, scope, date) → last-fetch tick (ms), throttles refetching
+_WEB_FETCH_COOLDOWN_MS = 4000
+
+async def _web_fetch_board(difficulty_key: str, scope: str, date: str = ""):
+    """Background refresh of one online board into the _WEB_SCORES cache.
+    Best-effort: on any failure (offline, API down) the cache is left as-is,
+    so the UI just keeps showing whatever it last had."""
+    try:
+        import aiohttp
+        params = {"difficulty": difficulty_key, "scope": scope}
+        if scope == "today":
+            params["date"] = date
+        async with aiohttp.ClientSession() as session:
+            async with session.get(_SCORES_API_URL, params=params) as resp:
+                entries = await resp.json()
+        if isinstance(entries, list):
+            global _WEB_SCORES
+            if not isinstance(_WEB_SCORES.get("boards"), dict):
+                _WEB_SCORES = _empty_scores()
+            board = _WEB_SCORES["boards"][difficulty_key]
+            if scope == "today":
+                board["daily"][date] = entries
+            else:
+                board["alltime"] = entries
+    except Exception:
+        pass
+
+def _web_kick_fetch(difficulty_key: str, scope: str, date: str = ""):
+    """Fire a background board refresh if one isn't already in flight or
+    cooling down. Never blocks — a pure read-triggered side effect."""
+    key = (difficulty_key, scope, date)
+    now = pygame.time.get_ticks()
+    if now - _WEB_FETCH_LAST.get(key, -_WEB_FETCH_COOLDOWN_MS) < _WEB_FETCH_COOLDOWN_MS:
+        return
+    _WEB_FETCH_LAST[key] = now
+    asyncio.ensure_future(_web_fetch_board(difficulty_key, scope, date))
+
+async def _web_post_score(difficulty_key: str, name: str, emoji_idx: int, score: int, date: str):
+    try:
+        import aiohttp
+        payload = {"difficulty": difficulty_key, "name": name, "emoji": emoji_idx,
+                   "score": score, "date": date}
+        async with aiohttp.ClientSession() as session:
+            await session.post(_SCORES_API_URL, json=payload)
+    except Exception:
+        pass   # best-effort — the optimistic local entry still shows this session
 
 def _today_str() -> str:
     """Current calendar date in GMT+2 (the daily-reset boundary)."""
@@ -2050,11 +2228,20 @@ def _load_scores() -> dict:
     return out
 
 def _board_alltime(difficulty_key: str) -> list:
+    if _IS_WEB:
+        _web_kick_fetch(difficulty_key, "alltime")
     return _load_scores()["boards"][difficulty_key]["alltime"]
 
 def _board_today(difficulty_key: str) -> list:
+    if _IS_WEB:
+        _web_kick_fetch(difficulty_key, "today", _today_str())
     daily = _load_scores()["boards"][difficulty_key]["daily"]
     return daily.get(_today_str(), [])
+
+def _qualifies_for_board(entries: list, score: int, limit: int = 10) -> bool:
+    """True if ``score`` would land in the top ``limit`` of ``entries``
+    (sorted descending) — i.e. it's an open slot or beats the lowest entry."""
+    return len(entries) < limit or score > entries[-1]["score"]
 
 def _save_score(difficulty_key: str, name: str, emoji_idx: int, score: int):
     """Record a score into both the all-time and today boards (top 10 each).
@@ -2070,7 +2257,8 @@ def _save_score(difficulty_key: str, name: str, emoji_idx: int, score: int):
                                     key=lambda e: e["score"], reverse=True)[:10]}
     if _IS_WEB:
         global _WEB_SCORES
-        _WEB_SCORES = data
+        _WEB_SCORES = data   # optimistic local update — shows instantly, no network wait
+        asyncio.ensure_future(_web_post_score(difficulty_key, name, emoji_idx, score, today))
         return
     try:
         os.makedirs(os.path.dirname(_SCORES_PATH), exist_ok=True)
@@ -2110,6 +2298,9 @@ class Game:
                          (dh - self._target_size[1]) // 2)
             self.screen = pygame.Surface((SCREEN_W, SCREEN_H))
         pygame.display.set_caption("שומר גן החיות")
+        # Present a frame IMMEDIATELY — sound synthesis below takes seconds and
+        # an unpainted fullscreen window shows as a white blank screen.
+        self._present_loading()
         self.clock = pygame.time.Clock()
         self.sounds = _build_sounds()
         self.menu_music   = _build_menu_music()
@@ -2154,6 +2345,12 @@ class Game:
         self._prev_state = self.MENU
 
         self._load_level(self.difficulty["level_idx"])
+
+        # Preload the heavy art up-front (behind the loading frame) so
+        # switching modes never stalls with an unpainted screen.
+        self._get_menu_bg()
+        for _d in DIFFICULTIES:
+            self._get_cover(_d["key"])
 
     def _play_level_music(self, idx):
         if self.music_muted:
@@ -2208,6 +2405,7 @@ class Game:
         self.hazards   = [pygame.Rect(h[0],h[1],h[2],h[3]) for h in ld["hazards"]]
         self.htypes    = [h[4] for h in ld["hazards"]]
         self.feeders   = [FeedingStation(f[0],f[1],f[2]) for f in ld["feeders"]]
+        self._seg_count = 0   # generated-segment counter (drives easy's quicksand cadence)
 
         # Ensure at least 20 feeder slots, generating extras if needed
         _TARGET_N = 20
@@ -2222,7 +2420,10 @@ class Game:
                 self.platforms.append(pygame.Rect(int(_x) - 130, int(_y), 260, 18))
                 self.pstyles.append(["dirt", "rock", "log"][_i % 3])
                 self.feeders.append(FeedingStation(_x, _y, "?"))
-                if random.random() < _hz_chance:
+                self._seg_count += 1
+                if self.difficulty["key"] == "easy" and self._seg_count % 4 == 2:
+                    self._add_hazard(_x + 450, "quicksand")   # ~every 20s on easy
+                elif random.random() < _hz_chance:
                     self._add_hazard(_x + 450, self._hazard_type())
             _new_ww = max(ld["world_w"], int(_last_x + _STEP * _extra) + 700)
             ld["world_w"] = _new_ww
@@ -2323,6 +2524,9 @@ class Game:
                 self.pstyles.append(_fps)
 
         self._place_ground_hazards()
+        if self.difficulty["key"] == "easy":
+            # Easy promise: a quicksand roughly every 20 seconds of running
+            self._ensure_quicksand_interval(int(self.difficulty["speed"] * 60 * 20))
 
         self.coins     = [Coin(c[0], c[1]) for c in ld["coins"]]
         self._next_shine_tick = self.tick + random.randint(180, 420)
@@ -2336,7 +2540,6 @@ class Game:
         self._rc_spawn_times = [75 * 60, 50 * 60, 25 * 60]  # level_timer values at which to spawn
         self._rc_spawned = [False, False, False]
         self._boost_t = 0.0       # 0 = normal, 1 = full boost (drives smooth transition)
-        self._boost_flash = 0     # frames of white flash remaining
         self._boost_prev = False  # boost state last frame
         self.fast_food_timer = 0
         self._ff_t = 0.0          # smooth pink fade 0→1
@@ -2361,7 +2564,11 @@ class Game:
         # the stage so it can also be used to preview level 0 behind the menu.
 
     def _hazard_type(self):
-        # Deserts are mostly quicksand (oasis rivers do happen); elsewhere mostly rivers
+        # Deserts are mostly quicksand (oasis rivers do happen); elsewhere mostly rivers.
+        # Lava pools are a rarer, harsher hazard sprinkled into either theme, taking
+        # a fixed slice out of what would otherwise be water/quicksand.
+        if random.random() < 0.15:
+            return "lava"
         q = 0.7 if self.ld["theme"] == "desert" else 0.35
         return "quicksand" if random.random() < q else "river"
 
@@ -2371,6 +2578,9 @@ class Game:
         if htype == "quicksand":
             w = 285 + wide
             self.hazards.append(pygame.Rect(int(cx) - w // 2, self.ground_y - 8, w, 32))
+        elif htype == "lava":
+            w = 260 + wide
+            self.hazards.append(pygame.Rect(int(cx) - w // 2, self.ground_y - 8, w, 30))
         else:
             w = 255 + wide
             self.hazards.append(pygame.Rect(int(cx) - w // 2, self.ground_y - 10, w, 34))
@@ -2406,6 +2616,45 @@ class Game:
                     self._add_hazard(x + 145, htype)
                 x += random.uniform(900, 1400)
 
+    def _ensure_quicksand_interval(self, spacing):
+        """Guarantee a quicksand pool roughly every `spacing` px of the
+        pre-built world, at spots clear of platforms/feeders."""
+        w = 285 + self.difficulty.get("hz_wide", 0)
+        zones = [(0.0, 900.0)]
+        # Only feeder-hosting platforms need run-up/landing clearance —
+        # decorative platforms can float above a pool (it just slows anyway).
+        for plat in self.platforms:
+            hosts = any(abs(f.y - plat.top) < 8 and
+                        plat.left - 60 <= f.x <= plat.right + 60
+                        for f in self.feeders)
+            if hosts:
+                # tight margins: landing in a pool only slows, never hurts
+                zones.append((plat.left - 130.0, plat.right + 150.0))
+        for f in self.feeders:
+            zones.append((f.x - 200.0, f.x + 200.0))
+
+        def clear(cx):
+            a, b = cx - w / 2 - 10, cx + w / 2 + 10
+            return all(b <= z0 or a >= z1 for z0, z1 in zones)
+
+        qs_xs = [hr.centerx for hr, ht in zip(self.hazards, self.htypes)
+                 if ht == "quicksand"]
+        limit = self.ld["world_w"] - 800
+        x = spacing * 0.7
+        while x < limit:
+            if not any(abs(q - x) < spacing * 0.5 for q in qs_xs):
+                for dx in range(0, 1300, 60):
+                    placed = False
+                    for cand in (x + dx, x - dx):
+                        if 900 < cand < limit and clear(cand):
+                            self._add_hazard(cand, "quicksand")
+                            qs_xs.append(cand)
+                            placed = True
+                            break
+                    if placed:
+                        break
+            x += spacing
+
     def _extend_level(self, n=5):
         import random as _rnd
         _STEP = 900
@@ -2420,7 +2669,10 @@ class Game:
             self.platforms.append(pygame.Rect(int(_x) - 130, int(_y), 260, 18))
             self.pstyles.append(["dirt", "rock", "log"][i % 3])
             # Jumpable hazard midway to the next platform (ground route only)
-            if _rnd.random() < _hz_chance:
+            self._seg_count += 1
+            if self.difficulty["key"] == "easy" and self._seg_count % 4 == 2:
+                self._add_hazard(_x + 450, "quicksand")   # ~every 20s on easy
+            elif _rnd.random() < _hz_chance:
                 self._add_hazard(_x + 450, self._hazard_type())
             forbidden = set(_tail[-2:])
             opts = [a for a in _all if a not in forbidden]
@@ -2435,6 +2687,7 @@ class Game:
 
     def _start_game(self, difficulty_key):
         """Begin a fresh single-stage game at the chosen difficulty."""
+        self._present_loading()   # instant feedback while the stage builds
         self.difficulty = DIFF_BY_KEY[difficulty_key]
         self.level_idx = self.difficulty["level_idx"]
         self.score = 0
@@ -2461,15 +2714,27 @@ class Game:
         if p.state == p.DEAD or p.state == p.FEEDING:
             return
         now = pygame.time.get_ticks()
-        if p.state == p.JUMPING and not p._super_jumped and (now - self._last_space_ms) < 300:
+        if (p.state == p.JUMPING and not p._super_jumped and not p._hop_from_hazard
+                and (now - self._last_space_ms) < 300):
             p.vel_y = SUPER_JUMP_VEL
             p._super_jumped = True
             self._play_sfx("jump")
-        elif p.on_ground and p.hazard_slow >= 1.0:
+        elif p.on_ground:
             p._super_jumped = False
             self._last_space_ms = now
             p.jump()
             self._play_sfx("jump")
+
+    def _pick_coin_spawn_x(self, base_x):
+        """Nudge a power-up coin's spawn x away from any other uncollected
+        coin so rocket/burger/time coins never land stacked on each other."""
+        existing = [c[0] for c in
+                    self.rocket_coins + self.burger_coins + self.time_coins
+                    if not c[2]]
+        x = base_x
+        while any(abs(x - ex) < 90 for ex in existing):
+            x += 90
+        return x
 
     def _update_playing(self):
         p = self.player
@@ -2526,16 +2791,18 @@ class Game:
             p.respawn(self.last_safe_x, self.ground_y)
             self.cam_x = max(0.0, self.last_safe_x - SCREEN_W * 0.28)
 
-        # Hazard wading — rivers and quicksand trap the player: no jumping,
-        # heavy slowdown, alarm sound + warning text until they wade out.
+        # Hazard wading — rivers and quicksand trap the player: heavy slowdown,
+        # alarm + warning text, and only a tiny struggle-hop until they wade
+        # out. The slow persists through the hop so hopping doesn't escape
+        # faster; a real jump that clears the hazard is unaffected.
         slow_type = None
-        if p.on_ground:
+        if p.on_ground or p._hop_from_hazard:
             pr = p.rect()
             for hr, ht in zip(self.hazards, self.htypes):
                 if pr.colliderect(hr):
                     slow_type = ht
                     break
-        p.hazard_slow = {None: 1.0, "river": 0.4, "quicksand": 0.25}[slow_type]
+        p.hazard_slow = {None: 1.0, "river": 0.4, "quicksand": 0.25, "lava": 0.2}[slow_type]
         self._wade_type = slow_type
         danger_snd = self.sounds.get("danger")
         if slow_type and not self.sfx_muted and danger_snd:
@@ -2598,11 +2865,10 @@ class Game:
                 for f in self.feeders:
                     if f.state == FeedingStation.PENDING and f.x > p.x:
                         f.state = FeedingStation.MISSED
-                # Clear hazards ahead — the auto-walk to the exit takes no input
-                _keep = [(hr, ht) for hr, ht in zip(self.hazards, self.htypes)
-                         if hr.right <= p.x]
-                self.hazards = [hr for hr, _ in _keep]
-                self.htypes = [ht for _, ht in _keep]
+                # Obstacles ahead stay put — hazards only ever slow the player,
+                # never block or hurt them, so the no-input auto-walk is safe.
+                # (A blinking "הזמן עבר" banner renders in the sky for the rest
+                # of the auto-walk — see _render_hud.)
                 # Exit sign just off the right edge of the screen
                 self.exit_sign_x = p.x + 768   # 4 seconds of running ahead
                 ld["exit_x"] = self.exit_sign_x + 60
@@ -2623,23 +2889,18 @@ class Game:
         ff_now = self.fast_food_timer > 0
         self._ff_t = min(1.0, self._ff_t + 0.07) if ff_now else max(0.0, self._ff_t - 0.055)
 
-        # Speed boost countdown + transition
+        # Speed boost countdown + transition (no white flash — the smooth
+        # dark-sky fade is transition enough, especially in fullscreen)
         if p.speed_boost_timer > 0:
             p.speed_boost_timer -= 1
         boost_now = p.speed_boost_timer > 0
-        if boost_now and not self._boost_prev:
-            self._boost_flash = 20   # enter flash
-        elif not boost_now and self._boost_prev:
-            self._boost_flash = 16   # exit flash
         self._boost_prev = boost_now
         self._boost_t = min(1.0, self._boost_t + 0.07) if boost_now else max(0.0, self._boost_t - 0.055)
-        if self._boost_flash > 0:
-            self._boost_flash -= 1
 
         # Rocket coins: spawn 3 coins at 90s, 60s, 30s remaining
         for _i, _spawn_t in enumerate(self._rc_spawn_times):
             if not self._rc_spawned[_i] and self.level_timer <= _spawn_t and p.speed_boost_timer == 0:
-                self.rocket_coins.append([p.x + 320, self.ground_y - 180, False])
+                self.rocket_coins.append([self._pick_coin_spawn_x(p.x + 320), self.ground_y - 180, False])
                 self._rc_spawned[_i] = True
         for _rc in self.rocket_coins:
             if not _rc[2]:
@@ -2654,7 +2915,7 @@ class Game:
         # Burger coins: spawn 2 coins (Fast Food Mode)
         for _i, _spawn_t in enumerate(self._bc_spawn_times):
             if not self._bc_spawned[_i] and self.level_timer <= _spawn_t and self.fast_food_timer == 0:
-                self.burger_coins.append([p.x + 320, self.ground_y - 180, False])
+                self.burger_coins.append([self._pick_coin_spawn_x(p.x + 320), self.ground_y - 180, False])
                 self._bc_spawned[_i] = True
         for _bc in self.burger_coins:
             if not _bc[2]:
@@ -2667,7 +2928,7 @@ class Game:
 
         # Time coin: spawn once, adds 25s
         if not self._tc_spawned and self.level_timer <= self._tc_spawn_time:
-            self.time_coins.append([p.x + 320, self.ground_y - 180, False])
+            self.time_coins.append([self._pick_coin_spawn_x(p.x + 320), self.ground_y - 180, False])
             self._tc_spawned = True
         for _tc in self.time_coins:
             if not _tc[2]:
@@ -2716,6 +2977,12 @@ class Game:
             surf.blit(_fp, (0, 0))
         if self.level_idx == 0:
             _draw_ground_image(surf, int(self.cam_x), self.ground_y)
+            # Quicksand is part of the road on level 1 — draw it into the ground
+            for hr, ht in zip(self.hazards, self.htypes):
+                if ht == "quicksand":
+                    _sx = hr.x - int(self.cam_x)
+                    if _sx + hr.w > -40 and _sx < SCREEN_W + 40:
+                        _draw_quicksand_ground(surf, _sx, hr.w, self.ground_y)
         elif self.level_idx == 1:
             _draw_ground_l2(surf, int(self.cam_x), self.ground_y)
         else:
@@ -2723,10 +2990,6 @@ class Game:
         surf.blit(_get_dim_surf(), (0, 0))
         if self.level_idx == 1 and self._boost_t < 0.9:
             _draw_treetops(surf, int(self.cam_x * 0.45))
-        # Grass strip — only for levels that use procedural ground (drawn with
-        # the ground so it never covers hazards or the player)
-        if self.level_idx not in (0, 1) and self.ld["theme"] != "desert":
-            draw_grass_top_layer(surf, self.cam_x, self.ground_y)
         for i,p in enumerate(self.platforms):
             draw_platform(surf, p, self.pstyles[i], self.cam_x)
         for coin in self.coins:
@@ -2771,11 +3034,19 @@ class Game:
         for f in self.feeders:
             if abs(int(f.y) - _py) >= 10:
                 f.draw_bowl(surf, self.cam_x)
-        # Hazards — top layer, second only to the player, so rivers and
-        # quicksand are always clearly visible on every level
+        # Player sits 4px lower when standing at ground level (feet in the grass)
+        _gdy = 4 if self.player.y >= self.ground_y - 0.5 else 0
+        self.player.draw(surf, self.cam_x, _gdy)
+        # Grass strip over the player/animals — but hazards go on top of it
+        if self.level_idx not in (0, 1) and self.ld["theme"] != "desert":
+            draw_grass_top_layer(surf, self.cam_x, self.ground_y)
+        # Hazards — above player and grass, so rivers/quicksand always read
+        # clearly (the keeper visually wades *in* the water). On level 1 the
+        # quicksand is drawn into the ground instead, so skip it here.
         for i, h in enumerate(self.hazards):
+            if self.level_idx == 0 and self.htypes[i] == "quicksand":
+                continue
             draw_hazard(surf, h, self.htypes[i], self.cam_x, self.tick)
-        self.player.draw(surf, self.cam_x)
         # Bowls above player only when on the same platform
         for f in self.feeders:
             if abs(int(f.y) - _py) < 10:
@@ -2900,12 +3171,20 @@ class Game:
         _pixel_text(surf, f"האכלת: {self.fed_here}   רצף: {streak}", SCREEN_W // 2, 52, 13,
                     streak_col, center=True)
 
-        # Hazard warning — flashes while the player is stuck in water/quicksand
+        # Hazard warning — flashes while the player is stuck in water/quicksand/lava
         if getattr(self, '_wade_type', None) and self.state == self.PLAYING:
-            txt = "חול טובעני!!!" if self._wade_type == "quicksand" else "נהר!!!"
+            txt = {"quicksand": "חול טובעני!!!", "lava": "הרצפה היא לבה!!!"}.get(
+                self._wade_type, "נהר!!!")
             col = (255, 60, 40) if (self.tick // 8) % 2 == 0 else (255, 210, 40)
             size = 24 + int(3 * math.sin(self.tick * 0.3))
             _pixel_text(surf, txt, SCREEN_W // 2, 208, size, col, center=True)
+
+        # Time's up — blinking banner high in the sky during the no-input
+        # auto-walk to the exit sign.
+        if getattr(self, '_time_up_exit_set', False) and self.state == self.PLAYING:
+            if (self.tick // 20) % 2 == 0:
+                _pixel_text(surf, "הזמן עבר", SCREEN_W // 2, 260, 34,
+                            (255, 210, 40), center=True)
 
         # Animal legend — sliding window of 5 cells
         global _ANIMAL_FRAME_OVERRIDE
@@ -2924,11 +3203,13 @@ class Game:
         y0 = 88
         _LM = {
             "flamingo": 240, "penguins": _PENGUIN_BASE_H,
-            "lion": 117, "parrot": 144,
+            "lion": 117, "parrot": 190,
             "elephant": 156, "horse": 156,
-            "kangaroo": 150, "rabbit": 138,
-            "bear": 144, "tortoise": 144,
-            "zebra": 124, "ostrich": 156, "boar": 180, "panda": 144, "parrot": 158, "goat": 138,
+            "kangaroo": 150, "rabbit": 179,
+            "bear": 144, "tortoise": 179,
+            "zebra": 124, "ostrich": 156, "boar": 180, "panda": 144, "goat": 138,
+            "babboon": 150, "cow": 150, "deer": 155, "eagle": 95, "fox": 104, "hamster": 112,
+            "panther": 135, "owl": 84, "koala": 128,
         }
         legend_area = pygame.Rect(start_x, y0, N_CELLS * CELL_W, CELL_H)
         old_clip = surf.get_clip()
@@ -3152,8 +3433,14 @@ class Game:
         self._result_name = ""
         self._result_submitted = False
         self._result_rank = None
-        self._res_scope = "alltime"   # board shown after saving (toggleable)
+        self._res_scope = "today"   # highscore boards always open on the daily list
         self._result_emoji = random.randint(0, 9)   # fresh random avatar each game
+        # A player only gets to submit a name if this run is a new daily record;
+        # whether it's ALSO an all-time record is checked (and flagged) on save.
+        self._result_qualifies_daily = _qualifies_for_board(
+            _board_today(self._result_diff), self._result_score)
+        self._result_qualifies_alltime = _qualifies_for_board(
+            _board_alltime(self._result_diff), self._result_score)
         self.state = self.RESULTS
 
     def _submit_result(self):
@@ -3172,6 +3459,10 @@ class Game:
 
     def _handle_results_key(self, ev):
         if self._result_submitted:
+            if ev.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
+                self._start_game(self._result_diff)
+            return
+        if not getattr(self, '_result_qualifies_daily', True):
             if ev.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER):
                 self._start_game(self._result_diff)
             return
@@ -3197,6 +3488,14 @@ class Game:
                 self._res_scope = "today"; return
             if all_pill.collidepoint(pos):
                 self._res_scope = "alltime"; return
+            px, py, pw, ph = self._RES_PLAY_RECT
+            mx, my, mw, mh = self._RES_MENU_RECT
+            if px <= x <= px + pw and py <= y <= py + ph:
+                self._start_game(self._result_diff)
+            elif mx <= x <= mx + mw and my <= y <= my + mh:
+                self._to_menu()
+            return
+        if not getattr(self, '_result_qualifies_daily', True):
             px, py, pw, ph = self._RES_PLAY_RECT
             mx, my, mw, mh = self._RES_MENU_RECT
             if px <= x <= px + pw and py <= y <= py + ph:
@@ -3246,6 +3545,16 @@ class Game:
         surf = self.screen
         diff = DIFF_BY_KEY.get(self._result_diff, DIFFICULTIES[0])
 
+        # On web, boards start from whatever's cached (maybe stale/empty) and
+        # fill in from background fetches — keep the qualification check live
+        # until the player has actually submitted, so it self-corrects once
+        # real online data lands instead of freezing a possibly-wrong verdict.
+        if not self._result_submitted:
+            self._result_qualifies_daily = _qualifies_for_board(
+                _board_today(self._result_diff), self._result_score)
+            self._result_qualifies_alltime = _qualifies_for_board(
+                _board_alltime(self._result_diff), self._result_score)
+
         bg = self._get_menu_bg()
         if bg:
             surf.blit(bg, (0, 0))
@@ -3262,12 +3571,28 @@ class Game:
 
         sign_y = self._SIGN_Y
 
-        if not self._result_submitted:
-            # Top: "Great run!" with the score, then the highscore list
-            _pixel_text(surf, "ריצה מעולה!", SCREEN_W//2, 92, 16, (255, 240, 160), center=True)
-            _pixel_text(surf, f"{diff['name']} - כל הזמנים", SCREEN_W//2, 124, 14,
+        if not self._result_submitted and not getattr(self, '_result_qualifies_daily', True):
+            # Score didn't make today's top 10 — no name entry, just try again.
+            _pixel_text(surf, "תוצאה נמוכה מדי. נסה שוב?", SCREEN_W//2, 100, 20,
+                        (255, 150, 150), center=True)
+            _pixel_text(surf, f"{diff['name']} - היום", SCREEN_W//2, 132, 14,
                         (255, 200, 80), center=True)
-            self._draw_board(surf, _board_alltime(self._result_diff), 60, 150,
+            self._draw_board(surf, _board_today(self._result_diff), 60, 158,
+                             SCREEN_W - 120, rows=10)
+            px, py, pw, ph = self._RES_PLAY_RECT
+            pygame.draw.rect(surf, (40, 110, 40), (px, py, pw, ph), border_radius=10)
+            pygame.draw.rect(surf, (120, 210, 120), (px, py, pw, ph), 2, border_radius=10)
+            _pixel_text(surf, "שחקו שוב", px + pw//2, py + 15, 15, (210, 255, 210), center=True)
+            mx, my, mw, mh = self._RES_MENU_RECT
+            pygame.draw.rect(surf, (60, 60, 90), (mx, my, mw, mh), border_radius=10)
+            pygame.draw.rect(surf, (150, 150, 200), (mx, my, mw, mh), 2, border_radius=10)
+            _pixel_text(surf, "תפריט ראשי", mx + mw//2, my + 15, 15, (210, 210, 245), center=True)
+        elif not self._result_submitted:
+            # Top: "Great run!" with the score, then today's highscore list
+            _pixel_text(surf, "שיא יומי חדש!", SCREEN_W//2, 92, 16, (255, 240, 160), center=True)
+            _pixel_text(surf, f"{diff['name']} - היום", SCREEN_W//2, 124, 14,
+                        (255, 200, 80), center=True)
+            self._draw_board(surf, _board_today(self._result_diff), 60, 150,
                              SCREEN_W - 120, rows=10)
 
             # Bottom: the nickname plank, with Save / Cancel below it
@@ -3304,9 +3629,13 @@ class Game:
             pygame.draw.rect(surf, (190, 150, 150), (cx_, cy_, cw_, ch_), 2, border_radius=10)
             _pixel_text(surf, "ביטול", cx_ + cw_//2, cy_ + 15, 16, (235, 205, 205), center=True)
         else:
-            _pixel_text(surf, "נשמר!", SCREEN_W//2, sign_y + 4, 22, (120, 255, 120), center=True)
+            if getattr(self, '_result_qualifies_alltime', False):
+                _pixel_text(surf, "נשמר! שברת שיא כל הזמנים!", SCREEN_W//2, sign_y + 4, 18,
+                            (255, 215, 60), center=True)
+            else:
+                _pixel_text(surf, "נשמר!", SCREEN_W//2, sign_y + 4, 22, (120, 255, 120), center=True)
             # TODAY | ALL-TIME toggle for the board below
-            scope = getattr(self, '_res_scope', 'alltime')
+            scope = getattr(self, '_res_scope', 'today')
             for pill, key, label in zip(self._res_pill_rects(), ("today", "alltime"),
                                         ("היום", "כל הזמנים")):
                 on = (scope == key)
@@ -3434,6 +3763,7 @@ class Game:
             self.state = self.DIFFSELECT
         elif hs_r.collidepoint(pos):
             self._hs_tab = 0
+            self._hs_scope = "today"   # highscore boards always open on the daily list
             self.state = self.HIGHSCORES
 
     # ── Difficulty select screen ────────────────────────────────────────────
@@ -3595,6 +3925,12 @@ class Game:
         pygame.draw.rect(surf,(220,80,80),(px+PW//2-70,ry,140,44),2,border_radius=8)
         _pixel_text(surf,"התחל מחדש",SCREEN_W//2,ry+13,15,(255,160,160),center=True)
 
+        # main-menu button
+        my2 = py+254
+        pygame.draw.rect(surf,(35,55,95),(px+PW//2-70,my2,140,44),border_radius=8)
+        pygame.draw.rect(surf,(120,160,230),(px+PW//2-70,my2,140,44),2,border_radius=8)
+        _pixel_text(surf,"ראשי",SCREEN_W//2,my2+13,16,(190,215,255),center=True)
+
         # close button
         cy3=py+PH-60
         pygame.draw.rect(surf,(60,50,30),(px+PW//2-60,cy3,120,40),border_radius=8)
@@ -3615,6 +3951,9 @@ class Game:
         # Restart current difficulty stage
         elif px+PW//2-70 <= x <= px+PW//2+70 and py+200 <= y <= py+244:
             self._start_game(self.difficulty["key"])
+        # Back to main page
+        elif px+PW//2-70 <= x <= px+PW//2+70 and py+254 <= y <= py+298:
+            self._to_menu()
         # Close
         elif px+PW//2-60 <= x <= px+PW//2+60 and py+PH-60 <= y <= py+PH-20:
             self._close_settings()
@@ -3633,6 +3972,25 @@ class Game:
         (accounts for the fullscreen letterbox scale + offset)."""
         return (int((pos[0] - self._off[0]) / self._scale),
                 int((pos[1] - self._off[1]) / self._scale))
+
+    def _present(self):
+        """Push the game surface to the (letterboxed) display."""
+        if self.screen is not self.display:
+            self.display.fill((0, 0, 0))
+            frame = pygame.transform.smoothscale(self.screen, self._target_size)
+            self.display.blit(frame, self._off)
+        pygame.display.flip()
+
+    def _present_loading(self):
+        """Instantly show a dark 'loading' frame — called before any work long
+        enough to leave the window unpainted (startup synth, level builds)."""
+        try:
+            self.screen.fill((10, 10, 14))
+            _pixel_text(self.screen, "טוען...", SCREEN_W // 2, SCREEN_H // 2 - 12, 20,
+                        (225, 220, 205), center=True)
+            self._present()
+        except Exception:
+            pass
 
     async def run(self):
         while True:
@@ -3729,18 +4087,8 @@ class Game:
                     self._render_settings()
                 self._render_settings_btn(self.screen)
 
-            # Boost transition flash (full-screen, on top of everything)
-            if hasattr(self, '_boost_flash') and self._boost_flash > 0:
-                _fl = _get_boost_flash()
-                _fl.set_alpha(int(230 * self._boost_flash / 20))
-                self.screen.blit(_fl, (0, 0))
-
             # Present: scale the game surface into the letterboxed display
-            if self.screen is not self.display:
-                self.display.fill((0, 0, 0))
-                frame = pygame.transform.smoothscale(self.screen, self._target_size)
-                self.display.blit(frame, self._off)
-            pygame.display.flip()
+            self._present()
             await asyncio.sleep(0)
 
 # ─── Entry Point ──────────────────────────────────────────────────────────────

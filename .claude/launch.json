@@ -14,6 +14,19 @@
       "port": 8010
     },
     {
+      "name": "web-js",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [".claude/devserver.py", "8000"],
+      "port": 8000
+    },
+    {
+      "name": "koala-tool",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8020", "--directory", "/private/tmp/claude-501/-Users-omridrabski-claude-work-games-jungle/88eb9f6f-512b-4065-8f16-e590e4ed595c/scratchpad"],
+      "port": 8020,
+      "url": "http://localhost:8020/"
+    },
+    {
       "name": "scores-api",
       "runtimeExecutable": "vercel",
       "runtimeArgs": ["dev", "--cwd", "vercel", "--listen", "3000"],

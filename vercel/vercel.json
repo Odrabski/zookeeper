@@ -1,8 +1,3 @@
 {
-  "framework": null,
-  "functions": {
-    "api/scores.js": {
-      "runtime": "edge"
-    }
-  }
+  "framework": null
 }
