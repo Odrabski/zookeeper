@@ -24,7 +24,9 @@
     display: flex; align-items: center; justify-content: center; z-index: 10;
   }
   #loadingImg {
-    width: 100%; height: 100%; object-fit: cover;
+    /* Match how the game canvas/cover is shown: letterboxed to its own aspect,
+       centered, with black bars — not stretched or cropped to the viewport. */
+    width: 100%; height: 100%; object-fit: contain;
   }
   /* Pixel-art progress bar: hard corners, chunky golden frame, segmented fill. */
   #loadingBarWrap {
