@@ -39,7 +39,7 @@ export const LEVELS = [
       F(5130, 630, 'horse'), F(6030, 568, 'parrot'), F(6830, 508, 'rooster'), F(7930, 625, 'gorilla'),
       F(8780, 552, 'penguins'), F(9580, 493, 'rabbit'), F(10730, 615, 'peacock'), F(11530, 558, 'hippo'),
       F(12480, 503, 'hedgehog'), F(13110, 632, 'leopard'), F(14080, 568, 'kangaroo'), F(15130, 513, 'flamingo'),
-      F(15910, 596, 'tortoise'), F(16880, 543, 'panda'),
+      F(15910, 596, 'tortoise'), F(16880, 543, 'panda'), F(17150, 700, 'squirrel'),
     ],
     coins: [
       CN(400, 580), CN(700, 580), CN(1000, 580), CN(1400, 580), CN(1700, 580),
@@ -132,7 +132,7 @@ export const ANIMAL_BASE_H = {
   lion: 117, elephant: 156, giraffe: 124, horse: 156, parrot: 190, rooster: 120, penguins: 180,
   rabbit: 179, bear: 144, peacock: 102, hippo: 120, hedgehog: 114, kangaroo: 150, flamingo: 240,
   tortoise: 179, leopard: 150, gorilla: 120, zebra: 124, boar: 180, ostrich: 156, panda: 115, goat: 159,
-  babboon: 150, cow: 128, deer: 124, eagle: 95, fox: 104, hamster: 112, panther: 135, owl: 92, koala: 109,
+  babboon: 150, cow: 128, deer: 124, eagle: 95, fox: 104, hamster: 112, panther: 135, owl: 92, koala: 109, squirrel: 110,
 };
 
 // Per-animal vertical nudge (px) so feet land on the surface; fedDy overrides
@@ -150,7 +150,7 @@ export const ANIMAL_MS = {
   lion: 200, elephant: 220, giraffe: 280, horse: 100, parrot: 200, rooster: 200, penguins: 140,
   rabbit: 300, bear: 300, peacock: 280, hippo: 200, hedgehog: 250, kangaroo: 300, flamingo: 280,
   tortoise: 400, leopard: 250, gorilla: 280, zebra: 250, boar: 220, ostrich: 200, panda: 200, goat: 250,
-  babboon: 250, cow: 250, deer: 250, eagle: 250, fox: 250, hamster: 250, panther: 250, owl: 250, koala: 250,
+  babboon: 250, cow: 250, deer: 250, eagle: 250, fox: 250, hamster: 250, panther: 250, owl: 250, koala: 250, squirrel: 250,
 };
 
 // Sprite file sets per animal — {frames:[...], fed: '...'} — relative to assets/animals/<name>/
@@ -193,6 +193,7 @@ export const ANIMAL_SPRITES = {
   panther: { frames: ['panther1.png', 'panther2.png'], fed: 'panther-fed.png' },
   owl: { frames: ['owl1.png'], fed: 'owl-fed.png' },
   koala: { frames: ['koala1.png', 'koala2.png'], fed: 'koala-fed.png' },
+  squirrel: { frames: ['squirrel1.png', 'squirrel2.png'], fed: 'squirrel-fed.png' },
 };
 
 export const ANIMAL_NAMES_HE = {
@@ -201,5 +202,5 @@ export const ANIMAL_NAMES_HE = {
   hedgehog: 'קיפוד', kangaroo: 'קנגורו', flamingo: 'פלמינגו', tortoise: 'צב', leopard: 'נמר',
   gorilla: 'גורילה', zebra: 'זברה', boar: 'חזיר בר', ostrich: 'יען', panda: 'פנדה', goat: 'עז',
   babboon: 'בבון', cow: 'פרה', deer: 'צבי', eagle: 'נשר', fox: 'שועל', hamster: 'אוגר',
-  panther: 'פנתר', owl: 'ינשוף', koala: 'קואלה',
+  panther: 'פנתר', owl: 'ינשוף', koala: 'קואלה', squirrel: 'סנאי',
 };

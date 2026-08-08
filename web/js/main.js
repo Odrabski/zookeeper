@@ -31,7 +31,22 @@ function gamePos(clientX, clientY) {
 async function boot() {
   const game = new Game(ctx);
   window.__game = game; // dev/debug hook
-  await game.preload();
+  // Keep the splash + progress bar up for at least 5s, filling the bar over that
+  // time, then hide once assets have also finished loading.
+  const loadingBar = document.getElementById('loadingBar');
+  const MIN_LOADING_MS = 5000;
+  const startedAt = performance.now();
+  let preloadDone = false;
+  game.preload().then(() => { preloadDone = true; });
+  await new Promise(resolve => {
+    (function tick() {
+      const elapsed = performance.now() - startedAt;
+      const frac = Math.min(elapsed / MIN_LOADING_MS, 1);
+      if (loadingBar) loadingBar.style.width = Math.round(frac * 100) + '%';
+      if (elapsed >= MIN_LOADING_MS && preloadDone) resolve();
+      else requestAnimationFrame(tick);
+    })();
+  });
   document.getElementById('loading').style.display = 'none';
 
   // Dev shortcut: open localhost:8000/#entry to jump straight to the highscore

@@ -34,7 +34,7 @@ export class Game {
     this._activeLevelIdx = null;
   }
 
-  async preload() {
+  async preload(onProgress = () => {}) {
     await loadFonts();
     await loadPlayerSprites();
     const uiFiles = {
@@ -57,6 +57,9 @@ export class Game {
       cancel_sign: 'assets/animals/ui/cancel_sign.png',
       playagain_sign: 'assets/animals/ui/playagain_sign.png',
       mainmenu_sign: 'assets/animals/ui/mainmenu_sign.png',
+      tabs_today: 'assets/animals/ui/tabs_today.png',
+      tabs_alltime: 'assets/animals/ui/tabs_alltime.png',
+      difftabs: 'assets/animals/ui/difftabs.png',
       cover1: 'assets/animals/cover/cover1.png',
       cover2: 'assets/animals/cover/cover2.png',
       cover3: 'assets/animals/cover/cover3.png',
@@ -68,8 +71,11 @@ export class Game {
       bowl_full_3: 'assets/animals/bowls/bowl-4.png',
       bowl_full_4: 'assets/animals/bowls/bowl-5.png',
     };
+    const total = 2 + Object.keys(uiFiles).length + Object.keys(ANIMAL_SPRITES).length;
+    let done = 2; onProgress(done / total);   // fonts + player sprites already loaded
     for (const [k, v] of Object.entries(uiFiles)) {
       try { this.uiImgs[k] = await img(v); } catch (e) { this.uiImgs[k] = null; }
+      done++; onProgress(done / total);
     }
     if (this.uiImgs.logo) this.uiImgs.logo = autocropImg(this.uiImgs.logo); // strip its large transparent margins
     if (this.uiImgs.start_sign) this.uiImgs.start_sign = autocropImg(this.uiImgs.start_sign);
@@ -88,9 +94,12 @@ export class Game {
     }
     // prefetch all animal frame sets so first appearance never pops in blank
     await Promise.all(Object.entries(this.animalSprites).map(([name, spr]) =>
-      spr.getFrames(ANIMAL_BASE_H[name] || 120).catch(() => null)));
+      spr.getFrames(ANIMAL_BASE_H[name] || 120)
+        .then(r => { done++; onProgress(done / total); return r; })
+        .catch(() => { done++; onProgress(done / total); return null; })));
 
     this._loadLevel(0);
+    onProgress(1);
   }
 
   _prepNicknameSign() {
@@ -869,12 +878,28 @@ export class Game {
     };
   }
   _resPillRects() {
-    // Sits right above the leaderboard list/label (see LIST_Y/LABEL_Y in
-    // _renderResults) rather than up near the top of the screen.
+    // Today / all-time toggle bar, sitting just above the leaderboard label.
+    // Returns [todayHalf, allHalf, bar]: the halves are click targets, `bar` is
+    // the full-image draw rect.
     const S_ = this._resSignRects();
     const labelY = S_.ENTRY_SIGN_Y + S_.SIGN_H + 60 - 22;
-    const pw = 140, ph = 34, gap = 10, y = labelY - ph - gap;
-    return [{ x: SCREEN_W / 2 - pw - 6, y, w: pw, h: ph }, { x: SCREEN_W / 2 + 6, y, w: pw, h: ph }];
+    const bw = 300, bh = Math.round(bw / 6.06), gap = 10;
+    const bx = (SCREEN_W - bw) / 2, by = labelY - bh - gap;
+    const bar = { x: bx, y: by, w: bw, h: bh };
+    return [{ x: bx, y: by, w: bw / 2, h: bh }, { x: bx + bw / 2, y: by, w: bw / 2, h: bh }, bar];
+  }
+  // Today/all-time toggle drawn as a single wooden bar image for `scope`
+  // ('today' highlights the right side, 'alltime' the left — matching the art).
+  _drawScopeToggle(bar, scope) {
+    const img = scope === 'today' ? this.uiImgs.tabs_today : this.uiImgs.tabs_alltime;
+    if (img) { this.ctx.drawImage(img, bar.x, bar.y, bar.w, bar.h); return; }
+    const ctx = this.ctx, half = bar.w / 2;
+    for (const [i, key, label] of [[0, 'today', 'היום'], [1, 'alltime', 'כל הזמנים']]) {
+      const on = scope === key, px = bar.x + i * half;
+      ctx.fillStyle = on ? '#ebc846' : '#2c2a3a'; ctx.strokeStyle = on ? '#ffeb82' : '#6e6e82'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(px + 2, bar.y, half - 4, bar.h, 10); ctx.fill(); ctx.stroke();
+      pixelText(ctx, label, px + half / 2, bar.y + bar.h / 2 - 6, 13, on ? '#1e190a' : '#c8c8d7', { align: 'center' });
+    }
   }
   _handleResultsKey(e) {
     if (this.resultSubmitted) { if (e.key === ' ' || e.key === 'Enter') this.state = S.DIFFSELECT; return; }
@@ -993,13 +1018,8 @@ export class Game {
     } else {
       if (this.resultQualifiesAlltime) pixelText(ctx, 'נשמר! שברת שיא כל הזמנים!', SCREEN_W / 2, signY + 4, 18, '#ffd73c', { align: 'center' });
       else pixelText(ctx, 'נשמר!', SCREEN_W / 2, signY + 4, 22, '#78ff78', { align: 'center' });
-      const [todayPill, allPill] = this._resPillRects();
-      for (const [pill, key, label] of [[todayPill, 'today', 'היום'], [allPill, 'alltime', 'כל הזמנים']]) {
-        const on = this.resScope === key;
-        ctx.fillStyle = on ? '#ebc846' : '#2c2a3a'; ctx.strokeStyle = on ? '#ffeb82' : '#6e6e82'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.roundRect(pill.x, pill.y, pill.w, pill.h, 17); ctx.fill(); ctx.stroke();
-        pixelText(ctx, label, pill.x + pill.w / 2, pill.y + 10, 13, on ? '#1e190a' : '#c8c8d7', { align: 'center' });
-      }
+      const [, , scopeBar] = this._resPillRects();
+      this._drawScopeToggle(scopeBar, this.resScope);
       const entries = this.resScope === 'today' ? boardToday(this.resultDiff) : boardAlltime(this.resultDiff);
       const hi = this.resScope === 'today' ? this.resultTodayRank : this.resultRank;
       const title = `${this.resScope === 'today' ? 'היום' : 'כל הזמנים'} - ${d.name}`;
@@ -1021,12 +1041,19 @@ export class Game {
 
   // ── Highscores ───────────────────────────────────────────────────────────
   _hsLayout() {
-    const tw = SCREEN_W / 4;
-    const tabs = [0, 1, 2, 3].map(i => [{ x: (3 - i) * tw, y: 64, w: tw, h: 46 }, i]);
-    const pw = 150;
-    const todayPill = { x: SCREEN_W / 2 - pw - 6, y: 118, w: pw, h: 38 };
-    const allPill = { x: SCREEN_W / 2 + 6, y: 118, w: pw, h: 38 };
-    return [tabs, todayPill, allPill, this._backButtonRect()];
+    // Difficulty bar: a single wooden 4-segment image. Segment x-fraction
+    // ranges measured from difftabs.png, ordered right→left = difficulty 0..3
+    // (easy, medium, hard, impossible) to match the game's tab order.
+    const dbw = 468, dbh = Math.round(dbw / 7.57), dbx = (SCREEN_W - dbw) / 2, dby = 48;
+    const diffBar = { x: dbx, y: dby, w: dbw, h: dbh };
+    const segFrac = [[0.731, 0.965], [0.503, 0.724], [0.275, 0.497], [0.028, 0.268]];
+    const tabs = segFrac.map((f, i) => [{ x: dbx + f[0] * dbw, y: dby, w: (f[1] - f[0]) * dbw, h: dbh }, i]);
+    // Today / all-time toggle
+    const bw = 300, bh = Math.round(bw / 6.06), by = 116, bx = (SCREEN_W - bw) / 2;
+    const scopeBar = { x: bx, y: by, w: bw, h: bh };
+    const todayPill = { x: bx, y: by, w: bw / 2, h: bh };
+    const allPill = { x: bx + bw / 2, y: by, w: bw / 2, h: bh };
+    return [tabs, todayPill, allPill, this._backButtonRect(), scopeBar, diffBar];
   }
   _handleHighscoresClick(x, y) {
     const [tabs, todayPill, allPill, back] = this._hsLayout();
@@ -1044,22 +1071,26 @@ export class Game {
     // as the (fully bright) main menu instead of a nearly-black screen.
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
     pixelText(ctx, 'שיאים', SCREEN_W / 2, 18, 26, '#ffdc3c', { align: 'center' });
-    const [tabs, todayPill, allPill, back] = this._hsLayout();
+    const [tabs, todayPill, allPill, back, scopeBar, diffBar] = this._hsLayout();
+    if (this.uiImgs.difftabs) ctx.drawImage(this.uiImgs.difftabs, diffBar.x, diffBar.y, diffBar.w, diffBar.h);
     for (const [r, i] of tabs) {
       const d = DIFFICULTIES[i], sel = i === this.hsTab;
-      ctx.fillStyle = sel ? d.color : '#282834';
-      ctx.fillRect(r.x, r.y, r.w, r.h);
-      if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(r.x, r.y, r.w, r.h); }
-      let ts = 22;
-      while (ts > 12 && textWidth(ctx, d.name, ts) > r.w - 8) ts -= 2;
-      pixelText(ctx, d.name, r.x + r.w / 2, r.y + r.h / 2 - ts / 2 - 2, ts, sel ? '#141414' : '#cdcdd7', { align: 'center' });
+      if (this.uiImgs.difftabs) {
+        // highlight the selected segment with a golden glow; dim the others
+        ctx.save();
+        ctx.beginPath(); ctx.roundRect(r.x + 3, r.y + 7, r.w - 6, r.h - 14, 6);
+        if (sel) { ctx.fillStyle = 'rgba(255,210,90,0.32)'; ctx.fill(); ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 3; ctx.stroke(); }
+        else { ctx.fillStyle = 'rgba(0,0,0,0.30)'; ctx.fill(); }
+        ctx.restore();
+      } else { // fallback: flat coloured tabs
+        ctx.fillStyle = sel ? d.color : '#282834'; ctx.fillRect(r.x, r.y, r.w, r.h);
+        if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(r.x, r.y, r.w, r.h); }
+      }
+      let ts = 20;
+      while (ts > 11 && textWidth(ctx, d.name, ts) > r.w - 12) ts -= 1;
+      pixelText(ctx, d.name, r.x + r.w / 2, r.y + r.h / 2 - ts / 2 - 1, ts, sel ? '#fff2c0' : '#c8b48a', { align: 'center' });
     }
-    for (const [pill, key, label] of [[todayPill, 'today', 'היום'], [allPill, 'alltime', 'כל הזמנים']]) {
-      const on = this.hsScope === key;
-      ctx.fillStyle = on ? '#ebc846' : '#2c2a3a'; ctx.strokeStyle = on ? '#ffeb82' : '#6e6e82'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.roundRect(pill.x, pill.y, pill.w, pill.h, 19); ctx.fill(); ctx.stroke();
-      pixelText(ctx, label, pill.x + pill.w / 2, pill.y + 11, 14, on ? '#1e190a' : '#c8c8d7', { align: 'center' });
-    }
+    this._drawScopeToggle(scopeBar, this.hsScope);
     const cur = DIFFICULTIES[this.hsTab];
     const entries = this.hsScope === 'today' ? boardToday(cur.key) : boardAlltime(cur.key);
     const subtitle = `${cur.name} - ${this.hsScope === 'today' ? 'היום' : 'כל הזמנים'}`;

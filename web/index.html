@@ -21,8 +21,28 @@
   }
   #loading {
     position: fixed; inset: 0; background: #0a0a0e;
-    color: #e1dccd; font-family: sans-serif; font-size: 20px;
     display: flex; align-items: center; justify-content: center; z-index: 10;
+  }
+  #loadingImg {
+    width: 100%; height: 100%; object-fit: cover;
+  }
+  /* Pixel-art progress bar: hard corners, chunky golden frame, segmented fill. */
+  #loadingBarWrap {
+    position: fixed; left: 50%; bottom: 9%; transform: translateX(-50%);
+    width: 64%; max-width: 300px; height: 24px; z-index: 11;
+    padding: 3px; box-sizing: border-box; overflow: hidden;
+    background: #2a1c0e;
+    border: 4px solid #f2c231;                     /* golden border */
+    border-radius: 0;                              /* hard pixel corners */
+    box-shadow: 0 0 0 3px #17100a, inset 0 0 0 2px #a9781a;
+    image-rendering: pixelated;
+  }
+  #loadingBar {
+    height: 100%; width: 0%; border-radius: 0;
+    background: repeating-linear-gradient(90deg, #46d152 0 12px, #34b040 12px 15px);
+    box-shadow: inset 0 3px 0 rgba(255,255,255,0.30), inset 0 -5px 0 rgba(0,0,0,0.22);
+    transition: width 0.1s steps(2, end);
+    image-rendering: pixelated;
   }
   /* Real (but invisible) text input — its only job is to give mobile browsers
      something focusable so the on-screen keyboard opens for name entry.
@@ -37,7 +57,10 @@
 </style>
 </head>
 <body>
-<div id="loading">טוען...</div>
+<div id="loading">
+  <img id="loadingImg" src="loadingcover.png" alt="">
+  <div id="loadingBarWrap"><div id="loadingBar"></div></div>
+</div>
 <div id="stage"><canvas id="game" width="480" height="854"></canvas></div>
 <input id="nameInput" type="text" maxlength="12" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
 <script type="module" src="js/main.js"></script>
