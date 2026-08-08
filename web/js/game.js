@@ -619,7 +619,11 @@ export class Game {
     const cached = this._nativeFrames(name);
     if (!cached || !cached.length) return;
     const f = fed ? cached[cached.length - 1] : cached[0];
-    const h = 74, w = f.w * h / f.h;
+    // Fit inside the 80px legend cell: cap height AND width (preserving aspect)
+    // so wide sprites like the tortoise don't overflow the frame.
+    const maxH = 74, maxW = 68;
+    let h = maxH, w = f.w * h / f.h;
+    if (w > maxW) { w = maxW; h = f.h * w / f.w; }
     this.ctx.drawImage(f.canvas, cx - w / 2, footY - h, w, h);
   }
 
@@ -687,10 +691,10 @@ export class Game {
   /** Draws a menu button either as a wooden sign image (if loaded) or a
    * plain rounded-rect fallback with the given label/colors — with a drop
    * shadow, and a highlight when the mouse is hovering over its hit box. */
-  _drawSignButton(signImg, r, yOff, label, fill, stroke, textCol) {
+  _drawSignButton(signImg, r, yOff, label, fill, stroke, textCol, disabled = false) {
     const ctx = this.ctx;
     const cx = r.x + r.w / 2, cy = r.y + yOff + r.h / 2;
-    const hovered = this.hoverPos && rectHit(this.hoverPos[0], this.hoverPos[1], { x: r.x, y: r.y + yOff, w: r.w, h: r.h });
+    const hovered = !disabled && this.hoverPos && rectHit(this.hoverPos[0], this.hoverPos[1], { x: r.x, y: r.y + yOff, w: r.w, h: r.h });
     const hoverScale = hovered ? 1.06 : 1.0;
     const tilt = 0; // no tilt on hover — highlight only (scale + glow)
 
@@ -983,7 +987,7 @@ export class Game {
       // 4) save / cancel buttons (below the list)
       const can = !!this.resultName.trim();
       ctx.save(); ctx.globalAlpha = can ? 1 : 0.5;
-      this._drawSignButton(this.uiImgs.save_sign, S_.SAVE, 0, 'שמור', '#287828', '#78c878', '#c8ffc8');
+      this._drawSignButton(this.uiImgs.save_sign, S_.SAVE, 0, 'שמור', '#287828', '#78c878', '#c8ffc8', !can);
       ctx.restore();
       this._drawSignButton(this.uiImgs.cancel_sign, S_.CANCEL, 0, 'ביטול', '#463737', '#be9696', '#ebcdcd');
     } else {
