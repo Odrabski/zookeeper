@@ -47,12 +47,39 @@ async function boot() {
   }
 
   // Name entry (results screen, when a run qualifies for the daily board) is
-  // typed through this hidden real <input> so mobile browsers open their
-  // on-screen keyboard — canvas text has nothing focusable to trigger that.
+  // typed through a real <input>. Mobile browsers only open — and keep open —
+  // their on-screen keyboard when a genuine user tap focuses a real, on-screen
+  // input; a programmatic focus() (e.g. from the render loop) just flashes the
+  // keyboard and lets iOS dismiss it again. So instead of hiding the input and
+  // trying to focus it ourselves, we park it invisibly right on top of the
+  // on-canvas name field and let the player's own tap do the focusing.
   const nameInput = document.getElementById('nameInput');
-  let nameEntryWasActive = false;
   const isNameEntryActive = () => game.state === 'results' && !game.resultSubmitted && game.resultQualifiesDaily;
   nameInput.addEventListener('input', () => { game.resultName = nameInput.value.slice(0, 12); });
+
+  // The writable strip of the name plank, in the game's 480×854 logical space:
+  // the left part of the sign, stopping short of the avatar circle on the right.
+  // Derived from _resSignRects()/_renderResults so it tracks any layout change.
+  function nameFieldLogicalRect() {
+    const S = game._resSignRects();
+    const left = S.SIGN_X + 18;
+    const avatarLeft = S.SIGN_X + S.CIRC_X - S.CIRC_R;
+    const right = Math.min(avatarLeft - 6, S.SIGN_X + S.SIGN_W - 18);
+    const top = S.ENTRY_SIGN_Y + 24;
+    const bottom = S.ENTRY_SIGN_Y + S.SIGN_H - 24;
+    return { x: left, y: top, w: right - left, h: bottom - top };
+  }
+  // Map that logical rect onto the canvas's real on-screen pixels and size the
+  // input to match (position:fixed → viewport coords, same as getBoundingClientRect).
+  function positionNameInput() {
+    const f = nameFieldLogicalRect();
+    const r = canvas.getBoundingClientRect();
+    const sx = r.width / SCREEN_W, sy = r.height / SCREEN_H;
+    nameInput.style.left = `${r.left + f.x * sx}px`;
+    nameInput.style.top = `${r.top + f.y * sy}px`;
+    nameInput.style.width = `${f.w * sx}px`;
+    nameInput.style.height = `${f.h * sy}px`;
+  }
 
   let audioUnlocked = false;
   const unlockAudio = () => { if (!audioUnlocked) { resumeAudio(); audioUnlocked = true; } };
@@ -60,10 +87,11 @@ async function boot() {
   canvas.addEventListener('pointerdown', e => {
     unlockAudio();
     e.preventDefault();
-    // Mobile browsers only allow opening the on-screen keyboard from a real
-    // user gesture — this tap is one, so use it as a guaranteed fallback in
-    // case the automatic focus (in the render loop below) got blocked.
-    if (isNameEntryActive()) nameInput.focus({ preventScroll: true });
+    // Field taps land on the transparent <input> overlaid above the canvas (it
+    // focuses natively, opening the keyboard), so they never reach here. Taps
+    // that do reach the canvas during name entry — avatar, Save/Cancel — must
+    // not steal focus away, or the keyboard would close; preventDefault above
+    // already suppresses the default blur, so there's nothing to do for them.
     const [x, y] = gamePos(e.clientX, e.clientY);
     game.handlePointerDown(x, y);
   }, { passive: false });
@@ -76,31 +104,44 @@ async function boot() {
   window.addEventListener('keydown', e => {
     unlockAudio();
     game.handleKeyDown(e);
-    if ([' ', 'Escape', 'ArrowUp'].includes(e.key)) e.preventDefault();
+    // Swallow the game's control keys so the page doesn't scroll/act on them —
+    // but not while typing a name, where Space is a legitimate character and
+    // the focused input needs the keys.
+    if (!isNameEntryActive() && [' ', 'Escape', 'ArrowUp'].includes(e.key)) e.preventDefault();
   });
   window.addEventListener('keyup', e => game.handleKeyUp(e));
 
+  // A mouse/trackpad device (fine pointer + real hover) has no on-screen
+  // keyboard to flicker, so auto-focus is safe there; touch devices don't match.
+  const canAutoFocus = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   let last = performance.now();
-  let inactiveStreak = 0;
+  let nameInputShown = false;
   function loop(now) {
     const dt = Math.min(50, now - last);
     last = now;
     game.step(dt);
 
+    // Keep the transparent <input> shown and parked over the name field while
+    // entry is active (so a tap focuses it and the keyboard stays up), and put
+    // it away — blurring, which closes the keyboard — as soon as it isn't.
     const active = isNameEntryActive();
     if (active) {
-      inactiveStreak = 0;
-      if (!nameEntryWasActive) {
+      if (!nameInputShown) {
         nameInput.value = game.resultName || '';
-        nameInput.focus({ preventScroll: true });
+        nameInput.style.display = 'block';
+        positionNameInput();
+        // On mouse/trackpad devices, auto-focusing is safe and lets you type
+        // right away. Touch devices are intentionally left to tap the field —
+        // there, a programmatic focus() only flashes the keyboard shut.
+        if (canAutoFocus) nameInput.focus({ preventScroll: true });
+        nameInputShown = true;
       }
-    } else if (nameEntryWasActive) {
-      // Require a few consecutive inactive frames before blurring — guards
-      // against a one-frame flicker yanking the keyboard shut right after it opens.
-      inactiveStreak++;
-      if (inactiveStreak > 5) { nameInput.blur(); nameEntryWasActive = false; inactiveStreak = 0; }
+      positionNameInput();
+    } else if (nameInputShown) {
+      nameInput.blur();
+      nameInput.style.display = 'none';
+      nameInputShown = false;
     }
-    if (active) nameEntryWasActive = true;
 
     requestAnimationFrame(loop);
   }

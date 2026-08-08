@@ -24,22 +24,29 @@
     color: #e1dccd; font-family: sans-serif; font-size: 20px;
     display: flex; align-items: center; justify-content: center; z-index: 10;
   }
-  /* Real (but invisible) text input — its only job is to give mobile browsers
-     something focusable so the on-screen keyboard opens for name entry.
-     Kept genuinely interactable (no pointer-events:none, a real non-zero
-     size, inside the visible viewport) — several mobile browsers silently
-     re-blur inputs that look like they're not truly on-screen/interactive. */
+  /* A real, full-size text input parked exactly on top of the on-canvas name
+     field (positioned/sized at runtime — see main.js). Because it's a genuine,
+     on-screen, interactable input, the player's own tap focuses it, which is
+     the ONLY thing iOS/Safari accepts for opening — and, crucially, keeping —
+     the on-screen keyboard. It's made see-through (transparent text/caret/bg)
+     rather than hidden, since inputs that are invisible or off-screen get their
+     keyboard silently dismissed on mobile; the game keeps drawing the name and
+     blinking cursor on the canvas underneath. font-size:16px stops iOS from
+     zooming the page when the field is focused. */
   #nameInput {
-    position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%);
-    width: 10px; height: 10px; opacity: 0.01;
-    border: none; padding: 0; margin: 0; font-size: 16px;
+    position: fixed; display: none; z-index: 5;
+    margin: 0; padding: 0; border: none; outline: none;
+    background: transparent; color: transparent; caret-color: transparent;
+    font-size: 16px; text-align: center;
+    -webkit-user-select: text; user-select: text;
+    -webkit-tap-highlight-color: transparent;
   }
 </style>
 </head>
 <body>
 <div id="loading">טוען...</div>
 <div id="stage"><canvas id="game" width="480" height="854"></canvas></div>
-<input id="nameInput" type="text" maxlength="12" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+<input id="nameInput" type="text" maxlength="12" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
